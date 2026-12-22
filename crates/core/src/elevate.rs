@@ -41,7 +41,7 @@ pub(crate) fn which(prog: &str) -> Option<std::path::PathBuf> {
 
 /// The command to type when the restart is not possible.
 pub fn manual_command(gui: bool) -> String {
-    let exe = std::env::current_exe().map(|p| p.display().to_string()).unwrap_or_else(|_| "disksight".into());
+    let exe = program().map(|p| p.display().to_string()).unwrap_or_else(|_| "disksight".into());
     if cfg!(windows) {
         crate::t!("Right-click DiskSight and choose \"Run as administrator\"").into()
     } else if gui {
@@ -51,12 +51,30 @@ pub fn manual_command(gui: bool) -> String {
     }
 }
 
+/// The file to start again for this program: the AppImage itself when
+/// running from one (`$APPIMAGE`), since the program inside lives on a
+/// temporary mount that is gone when it exits and that root cannot read.
+pub fn program() -> io::Result<std::path::PathBuf> {
+    program_from(std::env::var_os("APPIMAGE"))
+}
+
+fn program_from(appimage: Option<std::ffi::OsString>) -> io::Result<std::path::PathBuf> {
+    if cfg!(unix)
+        && let Some(p) = appimage.map(std::path::PathBuf::from)
+        && p.is_absolute()
+        && p.is_file()
+    {
+        return Ok(p);
+    }
+    std::env::current_exe()
+}
+
 /// Starts the GUI again as root through pkexec. The returned child is
 /// pkexec itself: it exits with 126 or 127 when the password dialog is
 /// cancelled or fails, and keeps running while the new GUI does.
 #[cfg(unix)]
 pub fn spawn_gui(args: &[String], ready: &Path) -> io::Result<std::process::Child> {
-    let exe = std::env::current_exe()?;
+    let exe = program()?;
     if which("pkexec").is_none() {
         return Err(io::Error::new(
             io::ErrorKind::NotFound,
@@ -85,7 +103,7 @@ pub fn spawn_gui(args: &[String], ready: &Path) -> io::Result<std::process::Chil
 #[cfg(unix)]
 pub fn exec_sudo(args: &[String]) -> io::Error {
     use std::os::unix::process::CommandExt;
-    let exe = match std::env::current_exe() {
+    let exe = match program() {
         Ok(e) => e,
         Err(e) => return e,
     };
@@ -100,7 +118,7 @@ pub fn runas(args: &[String]) -> io::Result<()> {
     use windows_sys::Win32::UI::Shell::{SEE_MASK_NOASYNC, SHELLEXECUTEINFOW, ShellExecuteExW};
     use windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
     let wide = |s: &std::ffi::OsStr| s.encode_wide().chain(Some(0)).collect::<Vec<u16>>();
-    let exe = std::env::current_exe()?;
+    let exe = program()?;
     let params: Vec<String> = args.iter().map(|a| quote(a)).collect();
     let (verb, file, params) = (wide("runas".as_ref()), wide(exe.as_os_str()), wide(params.join(" ").as_ref()));
     // SAFETY: the struct is plain data; every pointer refers to a live,
@@ -166,6 +184,21 @@ pub fn signal_ready() {
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn program_prefers_a_real_appimage() {
+        let me = std::env::current_exe().unwrap();
+        // A real file named by $APPIMAGE wins (any file stands in for one).
+        let cargo = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("Cargo.toml");
+        assert_eq!(program_from(Some(cargo.clone().into())).unwrap(), cargo);
+        // Missing, relative or unset: this program.
+        assert_eq!(program_from(Some("/nonexistent/DiskSight.AppImage".into())).unwrap(), me);
+        assert_eq!(program_from(Some("Cargo.toml".into())).unwrap(), me);
+        assert_eq!(program_from(None).unwrap(), me);
+    }
+
     /// Runs spawn_gui against a stand-in `pkexec` that records its
     /// arguments (changes PATH, so it runs alone: `--ignored`).
     #[cfg(unix)]

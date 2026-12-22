@@ -7,10 +7,15 @@
 //!   `disksight --check-health` as root. `DISKSIGHT_UID` in the unit makes
 //!   the readings land in that user's history folder, and notifications go
 //!   to their desktop session (`notify-send`).
-//! * Windows: a Task Scheduler task runs `disksight-gui.exe --check-health`
-//!   daily with highest privileges as the user who set it up; the GUI
+//! * Windows: a Task Scheduler task runs the desktop app that set it up
+//!   (`disksight-app.exe` or `disksight-gui.exe`) with `--check-health`,
+//!   daily with highest privileges as the user who set it up; a desktop
 //!   program has no console, so nothing flashes, and a problem shows a
 //!   message box.
+//!
+//! The job runs the program that set it up; from an AppImage that is the
+//! AppImage file, not the program on its temporary mount (see
+//! [`crate::elevate::program`]).
 
 use crate::drives::{self, Disk};
 use crate::history::{self, Alert};
@@ -190,13 +195,40 @@ fn installed_as(name: &str) -> bool {
     }
 }
 
-/// A check set up before the rename runs the old program, which the new
-/// installers remove: set it up again for this one. Needs administrator
-/// rights; does nothing otherwise.
+/// Sets the check up again for this program when the one it runs is gone:
+/// a check from before the rename (the installers removed that program),
+/// or one whose program was moved or deleted, such as 0.10.0's, which ran
+/// the AppImage's temporary copy. Needs administrator rights; does
+/// nothing otherwise.
 pub fn upgrade_old() {
-    if crate::is_elevated() == Some(true) && installed_as(OLD) && !installed_as(NAME) {
+    if crate::is_elevated() != Some(true) {
+        return;
+    }
+    let lost = installed_as(NAME) && scheduled_program().is_some_and(|p| !p.exists());
+    if (installed_as(OLD) && !installed_as(NAME)) || lost {
         let _ = install();
     }
+}
+
+/// The program the scheduled check runs, when that can be read.
+fn scheduled_program() -> Option<PathBuf> {
+    #[cfg(windows)]
+    {
+        None
+    }
+    #[cfg(not(windows))]
+    {
+        let unit = std::fs::read_to_string(unit_dir().join(format!("{NAME}.service"))).ok()?;
+        exec_program(&unit)
+    }
+}
+
+/// The program in a unit's `ExecStart="…" --check-health` line.
+#[cfg(not(windows))]
+fn exec_program(unit: &str) -> Option<PathBuf> {
+    let line = unit.lines().find_map(|l| l.strip_prefix("ExecStart="))?;
+    let path = line.strip_prefix('"')?.split('"').next()?;
+    Some(PathBuf::from(path))
 }
 
 #[cfg(not(windows))]
@@ -207,7 +239,7 @@ fn unit_dir() -> PathBuf {
 /// Sets up the daily check running this program. Needs administrator
 /// rights; `uid` is the user whose history and desktop it serves.
 pub fn install() -> io::Result<()> {
-    let exe = std::env::current_exe()?;
+    let exe = crate::elevate::program()?;
     #[cfg(windows)]
     {
         let tr = crate::tf!("\"{}\" --check-health", exe.display());
@@ -330,6 +362,14 @@ mod tests {
         let err = String::from_utf8_lossy(&out.stderr);
         assert!(out.status.success(), "{err}");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(not(windows))]
+    #[test]
+    fn unit_program_reads_back() {
+        let exe = PathBuf::from("/home/me/Apps/DiskSight 0.10.1.AppImage");
+        assert_eq!(exec_program(&service_unit(&exe, 1000)), Some(exe));
+        assert_eq!(exec_program("[Service]\nType=oneshot\n"), None);
     }
 
     #[test]

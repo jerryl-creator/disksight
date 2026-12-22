@@ -662,6 +662,13 @@ fn home() -> String {
 
 fn main() {
     disksight_core::userdirs::migrate_old_name();
+    disksight_core::autocheck::upgrade_old();
+    // The scheduled health check runs this program with --check-health:
+    // check, notify and exit, without opening a window. (On Windows it has
+    // no console either, so nothing flashes.)
+    if std::env::args().nth(1).as_deref() == Some("--check-health") {
+        std::process::exit(disksight_core::autocheck::main());
+    }
     tauri::Builder::default()
         .manage(App::default())
         // An elevated copy tells the one that started it that its window is up.

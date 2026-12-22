@@ -6,6 +6,23 @@ follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+- **Daily health check set up from the new app.** On Windows it opened the
+  DiskSight window every day instead of checking quietly; from the Linux
+  AppImage it pointed at a temporary copy of the program and never ran.
+  The app now runs the check and exits when started with
+  `--check-health`, and a check set up by 0.10.0 is repaired the next time
+  DiskSight starts as administrator.
+- **Restart as administrator from the Linux AppImage** starts the AppImage
+  again instead of the program on its temporary mount, which root cannot
+  read.
+- The new app also moves over a daily check set up before the rename to
+  DiskSight, as the classic app already did.
+
+### Changed
+- Updated the build tools of the new app's interface (Vite 8) and Rust
+  dependencies.
+
 ## [0.10.0] - 2026-12-18
 
 ### Added
