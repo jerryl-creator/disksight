@@ -58,6 +58,10 @@ pub mod verify;
 #[cfg(windows)]
 mod win;
 
+/// A warning message box, for desktop programs that have no console.
+#[cfg(windows)]
+pub use win::message_box;
+
 /// Keeps the computer from going to sleep while the guard lives (a long
 /// copy). Windows only; elsewhere a no-op.
 pub fn keep_awake() -> impl Drop {

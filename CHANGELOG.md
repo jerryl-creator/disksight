@@ -18,6 +18,13 @@ follow [Semantic Versioning](https://semver.org/).
   read.
 - The new app also moves over a daily check set up before the rename to
   DiskSight, as the classic app already did.
+- **The new app no longer closes without a word when something goes
+  wrong.** A crash or a window that cannot open (on Windows, usually a
+  missing WebView2) now shows a message, and details go to
+  `disksight-app.log` in the temp folder.
+- `--tab` takes the classic app's page names too (`drive-info`, `speed`,
+  `lost`, …), so its shortcuts open the same page in the new app.
+- The bug report form lists the new app and its log.
 
 ### Changed
 - Updated the build tools of the new app's interface (Vite 8) and Rust

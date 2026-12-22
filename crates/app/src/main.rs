@@ -10,6 +10,7 @@ mod dto;
 mod health;
 mod jobs;
 mod clone;
+mod crash;
 mod files;
 mod parts;
 mod recovery;
@@ -64,12 +65,39 @@ fn args() -> (Option<String>, Option<String>) {
     let mut it = std::env::args().skip(1);
     while let Some(a) = it.next() {
         if a == "--tab" {
-            tab = it.next();
+            tab = it.next().map(|t| page_name(&t));
         } else if !a.starts_with('-') {
             path = Some(a);
         }
     }
     (tab, path)
+}
+
+/// The page for a `--tab` name: this app's own ("recover/clone") as they
+/// are, and the classic app's ("drive-info", "lost", …) translated, so its
+/// shortcuts and scripts open the same page here.
+fn page_name(t: &str) -> String {
+    match t {
+        "usage" => "space",
+        "history" => "health/history",
+        "drive-info" => "health/info",
+        "storage-map" => "health/map",
+        "surface" => "tests/surface",
+        "speed" => "tests/speed",
+        "verify" => "tests/verify",
+        "recovery" | "start-recover" => "recover",
+        "assistant" => "recover/assistant",
+        "image" => "recover/image",
+        "lost" => "recover/lost",
+        "files" => "recover/files",
+        "clone" => "recover/clone",
+        "report" => "recover/report",
+        "start-health" => "health",
+        "start-space" => "space",
+        "start" => "overview",
+        other => other,
+    }
+    .to_string()
 }
 
 #[tauri::command]
@@ -661,6 +689,8 @@ fn home() -> String {
 }
 
 fn main() {
+    crash::install_panic_hook();
+    crash::begin();
     disksight_core::userdirs::migrate_old_name();
     disksight_core::autocheck::upgrade_old();
     // The scheduled health check runs this program with --check-health:
@@ -669,7 +699,7 @@ fn main() {
     if std::env::args().nth(1).as_deref() == Some("--check-health") {
         std::process::exit(disksight_core::autocheck::main());
     }
-    tauri::Builder::default()
+    let r = tauri::Builder::default()
         .manage(App::default())
         // An elevated copy tells the one that started it that its window is up.
         .setup(|a| {
@@ -679,6 +709,7 @@ fn main() {
                 let _ = handle.emit("job-added", ());
             });
             disksight_core::elevate::signal_ready();
+            crash::started();
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -695,6 +726,34 @@ fn main() {
             clone_sources, clone_dests, clone_plan, clone_start, clone_stop, clone_reset, clone_status,
             remap_plan, remap_start, remap_stop, remap_close, remap_status
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running DiskSight");
+        .run(tauri::generate_context!());
+    if let Err(e) = r {
+        crash::fatal(&crash::start_failed(&e.to_string()));
+        std::process::exit(1);
+    }
+}
+
+#[cfg(test)]
+mod page_tests {
+    use super::page_name;
+
+    #[test]
+    fn classic_tab_names_open_the_same_page() {
+        for (old, new) in [
+            ("usage", "space"),
+            ("drive-info", "health/info"),
+            ("storage-map", "health/map"),
+            ("speed", "tests/speed"),
+            ("verify", "tests/verify"),
+            ("recovery", "recover"),
+            ("lost", "recover/lost"),
+            ("files", "recover/files"),
+            ("start", "overview"),
+            // This app's own names pass through.
+            ("recover/clone", "recover/clone"),
+            ("partitions", "partitions"),
+        ] {
+            assert_eq!(page_name(old), new, "{old}");
+        }
+    }
 }
