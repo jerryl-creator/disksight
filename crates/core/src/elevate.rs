@@ -184,6 +184,7 @@ pub fn signal_ready() {
 
 #[cfg(test)]
 mod tests {
+    #[cfg(unix)]
     use super::*;
 
     #[cfg(unix)]
