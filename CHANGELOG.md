@@ -6,6 +6,8 @@ follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.10.1] - 2026-12-22
+
 ### Fixed
 - **Daily health check set up from the new app.** On Windows it opened the
   DiskSight window every day instead of checking quietly; from the Linux
@@ -406,7 +408,8 @@ First release (withdrawn; use 0.1.1).
 - TUI: the same tabs, keyboard-driven, with five colour themes.
 - Fuzz tests for every parser that reads from a disk.
 
-[Unreleased]: https://github.com/jerryl-creator/disksight/compare/v0.10.0...HEAD
+[Unreleased]: https://github.com/jerryl-creator/disksight/compare/v0.10.1...HEAD
+[0.10.1]: https://github.com/jerryl-creator/disksight/compare/v0.10.0...v0.10.1
 [0.10.0]: https://github.com/jerryl-creator/disksight/releases/tag/v0.10.0
 [0.9.0]: https://github.com/jerryl-creator/disksight/releases/tag/v0.9.0
 [0.8.0]: https://github.com/jerryl-creator/disksight/releases/tag/v0.8.0
