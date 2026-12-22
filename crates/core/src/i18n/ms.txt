@@ -4462,3 +4462,18 @@
 
 = No connected drive looks like it holds {}. If it is on one of these, pick it anyway.
 > Tiada pemacu bersambung yang kelihatan menyimpan {}. Jika ia pada salah satu daripada ini, pilih sahaja.
+
+= Details were saved to {}
+> Butiran disimpan ke {}
+
+= DiskSight could not open its window:\n\n{}
+> DiskSight tidak dapat membuka tetingkapnya:\n\n{}
+
+= DiskSight needs Microsoft Edge WebView2, which Windows 10 and 11 normally have. Install the WebView2 Runtime from microsoft.com (search for "WebView2 Runtime"), or use the installer (…-setup.exe), which adds it.
+> DiskSight memerlukan Microsoft Edge WebView2, yang biasanya sudah ada dalam Windows 10 dan 11. Pasang WebView2 Runtime dari microsoft.com (cari "WebView2 Runtime"), atau gunakan pemasang (…-setup.exe), yang menambahkannya.
+
+= DiskSight stopped because of an internal error:\n\n{}\n\nDetails were saved to {}
+> DiskSight berhenti kerana ralat dalaman:\n\n{}\n\nButiran disimpan ke {}
+
+= The copy stopped partway: the new drive is not usable yet. Start the copy again to finish it.
+> Salinan berhenti separuh jalan: pemacu baharu belum boleh digunakan. Mulakan salinan semula untuk menyelesaikannya.

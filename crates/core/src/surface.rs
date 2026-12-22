@@ -148,7 +148,7 @@ pub fn start(disk: &Disk) -> Arc<Scan> {
     let s = scan.clone();
     let path = disk.path.clone();
     std::thread::spawn(move || {
-        if let Err(e) = run(&path, &s) {
+        if let Err(e) = crate::task::guard(|| run(&path, &s)) {
             *s.error.lock().unwrap() = Some(if e.kind() == io::ErrorKind::PermissionDenied {
                 format!("{e} ({})", crate::elevate_hint())
             } else {

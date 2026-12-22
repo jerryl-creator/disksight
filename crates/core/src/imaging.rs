@@ -474,13 +474,13 @@ pub fn start(plan: Plan) -> Arc<Job> {
     });
     let j = job.clone();
     std::thread::spawn(move || {
-        let r = open_source(&j.plan.source.path).and_then(|(src, align)| {
+        let r = crate::task::guard(|| open_source(&j.plan.source.path).and_then(|(src, align)| {
             let out = OpenOptions::new().write(true).create(true).truncate(false).open(&j.plan.dest)?;
             if out.metadata()?.len() < j.plan.source.size {
                 out.set_len(j.plan.source.size)?; // sparse: bad areas stay holes
             }
             run(&src, &out, &j, align)
-        });
+        }));
         if let Err(e) = r {
             *j.error.lock().unwrap() = Some(crate::rawio::denied(e).to_string());
         }

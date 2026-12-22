@@ -6,6 +6,25 @@ follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Removed
+- **DiskSight Classic** (the egui app, `disksight-gui`). The DiskSight
+  app has every page it had. Settings and health history stay. The
+  terminal app's installers (Windows zip, Linux tarball) remove Classic's
+  program, Start menu or menu entry and Installed apps entry. A daily
+  health check that Classic set up on Windows is moved over to DiskSight
+  the next time it runs as administrator. Where the DiskSight app cannot
+  run (no WebView2), the terminal app has the same tools.
+
+### Changed
+- The Windows zip and Linux tarball hold only the terminal app.
+
+### Fixed
+- A long job that hits an internal error (surface scan, speed test, fill
+  & verify, imaging, lost partition search, clone, bad-sector repair, the
+  folder scan) now ends and says so instead of showing "running"
+  forever, and the page keeps working afterwards.
+- The crash and start-up messages added in 0.10.1 are translated.
+
 ## [0.10.1] - 2026-12-22
 
 ### Fixed

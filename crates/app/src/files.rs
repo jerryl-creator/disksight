@@ -2,6 +2,7 @@
 //! check what the found files contain, preview them, and copy the picked
 //! ones to a folder on a different drive. The source is only read.
 
+use std::sync::PoisonError;
 use crate::jobs::Jobs;
 use disksight_core::category::Category;
 use disksight_core::drives::{self, Disk};
@@ -65,7 +66,7 @@ impl Check {
             recover::with_volume(&src, |vol| {
                 let mut n = 0;
                 recover::check_items(vol, &l, &order, |i, v| {
-                    v2.lock().unwrap()[i] = Some(v);
+                    v2.lock().unwrap_or_else(PoisonError::into_inner)[i] = Some(v);
                     match v.good() {
                         Some(true) => g2.fetch_add(1, Relaxed),
                         Some(false) => x2.fetch_add(1, Relaxed),
@@ -83,7 +84,7 @@ impl Check {
     }
 
     fn bad(&self, i: usize) -> bool {
-        self.verdicts.lock().unwrap().get(i).copied().flatten().and_then(Verdict::good) == Some(false)
+        self.verdicts.lock().unwrap_or_else(PoisonError::into_inner).get(i).copied().flatten().and_then(Verdict::good) == Some(false)
     }
 }
 
@@ -226,7 +227,7 @@ fn cond(it: &recover::Item, bad: bool) -> &'static str {
 
 impl Files {
     pub fn sources(&self, refresh: bool) -> Vec<SrcView> {
-        let mut g = self.inner.lock().unwrap();
+        let mut g = self.inner.lock().unwrap_or_else(PoisonError::into_inner);
         if refresh || g.sources.is_empty() {
             g.sources = all_sources(&drives::list().unwrap_or_default());
         }
@@ -235,7 +236,7 @@ impl Files {
 
     /// The source index to pick for `disk`: its first volume with a filesystem.
     pub fn source_for(&self, disk: &str) -> Option<usize> {
-        let g = self.inner.lock().unwrap();
+        let g = self.inner.lock().unwrap_or_else(PoisonError::into_inner);
         g.sources.iter().position(|s| s.disk.as_deref() == Some(disk) && !s.raw).or_else(|| g.sources.iter().position(|s| s.disk.as_deref() == Some(disk)))
     }
 
@@ -246,7 +247,7 @@ impl Files {
         if v.is_empty() {
             return Err(tf!("No NTFS, FAT, exFAT or ext4 volume found in {}", path.display()));
         }
-        let mut g = self.inner.lock().unwrap();
+        let mut g = self.inner.lock().unwrap_or_else(PoisonError::into_inner);
         if g.sources.is_empty() {
             g.sources = all_sources(&drives::list().unwrap_or_default());
         }
@@ -265,7 +266,7 @@ impl Files {
 
     /// Reads the file list of source `idx`, or with `deep` searches it by content.
     pub fn start(&self, jobs: &Jobs, idx: usize, deep: bool, free_only: bool) -> Result<(), String> {
-        let mut g = self.inner.lock().unwrap();
+        let mut g = self.inner.lock().unwrap_or_else(PoisonError::into_inner);
         if Self::busy(&g) {
             return Err(i18n::tr("Stop the running task first").into());
         }
@@ -308,7 +309,7 @@ impl Files {
     }
 
     pub fn stop(&self) {
-        let g = self.inner.lock().unwrap();
+        let g = self.inner.lock().unwrap_or_else(PoisonError::into_inner);
         if let Some((_, t, _)) = &g.list {
             t.stop();
         }
@@ -357,7 +358,7 @@ impl Files {
     }
 
     pub fn status(&self, jobs: &Jobs) -> Status {
-        let mut g = self.inner.lock().unwrap();
+        let mut g = self.inner.lock().unwrap_or_else(PoisonError::into_inner);
         self.poll(jobs, &mut g);
         let reading = g.list.as_ref().map(|(_, t, carving)| {
             let (d, n) = (t.done.load(Relaxed), t.total.load(Relaxed));
@@ -418,7 +419,7 @@ impl Files {
         let mut v = Vec::new();
         let Some((_, l)) = &g.listing else { return (v, counts, 0) };
         let needle = q.filter.trim().to_lowercase();
-        let verdicts = g.check.as_ref().map(|c| c.verdicts.lock().unwrap());
+        let verdicts = g.check.as_ref().map(|c| c.verdicts.lock().unwrap_or_else(PoisonError::into_inner));
         let bad = |i: usize| verdicts.as_ref().and_then(|v| v.get(i).copied().flatten()).and_then(Verdict::good) == Some(false);
         for (i, it) in l.items.iter().enumerate() {
             if !(q.all || it.deleted) || (q.hide_bad && (!it.condition.recoverable() || bad(i))) {
@@ -447,7 +448,7 @@ impl Files {
     }
 
     pub fn view(&self, q: &Query) -> Page {
-        let g = self.inner.lock().unwrap();
+        let g = self.inner.lock().unwrap_or_else(PoisonError::into_inner);
         let (v, counts, damaged) = Self::filtered(&g, q);
         let Some((_, l)) = &g.listing else { return Page { shown: 0, rows: Vec::new(), kinds: Vec::new(), damaged: 0 } };
         let rows = v
@@ -456,7 +457,7 @@ impl Files {
             .take(q.limit.min(2000))
             .map(|&i| {
                 let it = &l.items[i];
-                let verdict = g.check.as_ref().and_then(|c| c.verdicts.lock().unwrap().get(i).copied().flatten());
+                let verdict = g.check.as_ref().and_then(|c| c.verdicts.lock().unwrap_or_else(PoisonError::into_inner).get(i).copied().flatten());
                 let bad = verdict.and_then(Verdict::good) == Some(false);
                 Row {
                     i,
@@ -483,7 +484,7 @@ impl Files {
     }
 
     pub fn tick(&self, i: usize, on: bool) {
-        let mut g = self.inner.lock().unwrap();
+        let mut g = self.inner.lock().unwrap_or_else(PoisonError::into_inner);
         let ok = g.listing.as_ref().is_some_and(|(_, l)| l.items.get(i).is_some_and(|it| it.condition.recoverable()));
         if on && ok {
             g.checked.insert(i);
@@ -495,7 +496,7 @@ impl Files {
     /// Ticks every recoverable file `q` shows, leaving out ones the content
     /// check found erased or overwritten; or with `none`, clears the ticks.
     pub fn select(&self, q: &Query, none: bool) {
-        let mut g = self.inner.lock().unwrap();
+        let mut g = self.inner.lock().unwrap_or_else(PoisonError::into_inner);
         if none {
             g.checked.clear();
             return;
@@ -507,7 +508,7 @@ impl Files {
     }
 
     fn item(&self, i: usize) -> Result<(Source, Arc<Listing>), String> {
-        let g = self.inner.lock().unwrap();
+        let g = self.inner.lock().unwrap_or_else(PoisonError::into_inner);
         let (s, l) = g.listing.clone().ok_or("no listing")?;
         if i >= l.items.len() {
             return Err("no such file".into());
@@ -559,7 +560,7 @@ impl Files {
 
     /// A folder on another drive than the source, to save to.
     pub fn suggest_dest(&self) -> Option<String> {
-        let g = self.inner.lock().unwrap();
+        let g = self.inner.lock().unwrap_or_else(PoisonError::into_inner);
         let src = g.listing.as_ref().map(|(s, _)| s.clone())?;
         drop(g);
         let disks = drives::list().unwrap_or_default();
@@ -569,7 +570,7 @@ impl Files {
 
     /// Why `dest` can't take the ticked files (or `only`), if it can't.
     pub fn dest_problems(&self, dest: &str, only: Option<usize>) -> Vec<String> {
-        let g = self.inner.lock().unwrap();
+        let g = self.inner.lock().unwrap_or_else(PoisonError::into_inner);
         let Some((src, l)) = g.listing.clone() else { return Vec::new() };
         let bytes: u64 = match only {
             Some(i) => l.items.get(i).map_or(0, |it| it.size),
@@ -589,7 +590,7 @@ impl Files {
         if !problems.is_empty() {
             return Err(problems.join("\n"));
         }
-        let mut g = self.inner.lock().unwrap();
+        let mut g = self.inner.lock().unwrap_or_else(PoisonError::into_inner);
         if Self::busy(&g) {
             return Err(i18n::tr("Stop the running task first").into());
         }
@@ -622,12 +623,12 @@ impl Files {
     }
 
     pub fn clear_result(&self) {
-        self.inner.lock().unwrap().result = None;
+        self.inner.lock().unwrap_or_else(PoisonError::into_inner).result = None;
     }
 
     /// For the report: the last copy, if any.
     pub fn outcome(&self) -> Option<Outcome> {
-        match &self.inner.lock().unwrap().result {
+        match &self.inner.lock().unwrap_or_else(PoisonError::into_inner).result {
             Some(Ok(o)) => Some(o.clone()),
             _ => None,
         }

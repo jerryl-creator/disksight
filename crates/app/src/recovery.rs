@@ -3,6 +3,7 @@
 //! only read the source; restoring partitions is handed to the Partitions
 //! page as a dry run (see `parts::Parts::queue`).
 
+use std::sync::PoisonError;
 use crate::jobs::Jobs;
 use crate::tests::fmt_dur;
 use disksight_core::assistant::{self, Situation, Tool};
@@ -184,16 +185,16 @@ impl Recovery {
         let plan = imaging::plan(&src, Path::new(dest.trim()), retries.min(5), &disks);
         let token = self.token();
         let out = Plan { ok: plan.ok(), text: plan.describe(), token };
-        *self.img_plan.lock().unwrap() = Some((token, plan));
+        *self.img_plan.lock().unwrap_or_else(PoisonError::into_inner) = Some((token, plan));
         Ok(out)
     }
 
     pub fn img_start(&self, jobs: &Jobs, token: u64) -> Result<(), String> {
-        let mut cur = self.img.lock().unwrap();
+        let mut cur = self.img.lock().unwrap_or_else(PoisonError::into_inner);
         if cur.as_ref().is_some_and(|j| !j.is_finished()) {
             return Err(i18n::tr("Imaging is already running.").into());
         }
-        let plan = match self.img_plan.lock().unwrap().take() {
+        let plan = match self.img_plan.lock().unwrap_or_else(PoisonError::into_inner).take() {
             Some((t, p)) if t == token => p,
             _ => return Err(i18n::tr("Preview the plan again first.").into()),
         };
@@ -209,13 +210,13 @@ impl Recovery {
     }
 
     pub fn img_stop(&self) {
-        if let Some(j) = &*self.img.lock().unwrap() {
+        if let Some(j) = &*self.img.lock().unwrap_or_else(PoisonError::into_inner) {
             j.stop();
         }
     }
 
     pub fn img_status(&self, squares: usize) -> Option<ImgView> {
-        let job = self.img.lock().unwrap().clone()?;
+        let job = self.img.lock().unwrap_or_else(PoisonError::into_inner).clone()?;
         let finished = job.is_finished();
         let (state, state_text) = if !finished {
             ("running", i18n::tr_any(job.phase()).to_string())
@@ -226,13 +227,13 @@ impl Recovery {
         } else {
             ("bad", i18n::tr("Done, with unreadable areas").to_string())
         };
-        let map = job.map.lock().unwrap().clone();
+        let map = job.map.lock().unwrap_or_else(PoisonError::into_inner).clone();
         let n = squares.max(1) as u64;
         let per = map.size.div_ceil(n).max(1);
         let cells = (0..n).map(|k| k * per).take_while(|&a| a < map.size).map(|a| st_code(map.worst(a, (a + per).min(map.size)))).collect();
         if finished {
             let dest = job.plan.dest.display().to_string();
-            let mut done = self.done.lock().unwrap();
+            let mut done = self.done.lock().unwrap_or_else(PoisonError::into_inner);
             if !done.iter().any(|e| e.lines.first().is_some_and(|l| l.contains(&dest))) {
                 done.push(Extra { title: i18n::tr("Disk imaging").into(), lines: vec![format!("{} → {dest}", job.plan.source.label), job.summary()] });
             }
@@ -243,7 +244,7 @@ impl Recovery {
             state_text,
             line: tf!("{} · {}/s · {} · {} read errors", job.summary(), human(job.speed() as u64), fmt_dur(job.elapsed().as_secs()), job.read_errors.load(Relaxed)),
             fraction: job.fraction(),
-            error: job.error.lock().unwrap().clone(),
+            error: job.error.lock().unwrap_or_else(PoisonError::into_inner).clone(),
             cells,
             square: tf!("1 square ≈ {}", human(per)),
             legend: [St::Finished, St::NonTried, St::NonTrimmed, St::Bad]
@@ -293,7 +294,7 @@ pub struct StyleHint {
 
 impl Recovery {
     pub fn lost_start(&self, jobs: &Jobs, disk: Option<&Disk>, image: Option<String>, deep: bool) -> Result<(), String> {
-        let mut cur = self.lost.lock().unwrap();
+        let mut cur = self.lost.lock().unwrap_or_else(PoisonError::into_inner);
         if cur.as_ref().is_some_and(|l| !l.scan.is_finished()) {
             return Err(i18n::tr("A scan is already running.").into());
         }
@@ -311,23 +312,23 @@ impl Recovery {
     }
 
     pub fn lost_stop(&self) {
-        if let Some(l) = &*self.lost.lock().unwrap() {
+        if let Some(l) = &*self.lost.lock().unwrap_or_else(PoisonError::into_inner) {
             l.scan.stop();
         }
     }
 
     pub fn lost_status(&self) -> Option<LostView> {
-        let cur = self.lost.lock().unwrap();
+        let cur = self.lost.lock().unwrap_or_else(PoisonError::into_inner);
         let l = cur.as_ref()?;
         let s = &l.scan;
-        let found = s.found.lock().unwrap().clone();
-        let table = s.table.lock().unwrap().clone();
+        let found = s.found.lock().unwrap_or_else(PoisonError::into_inner).clone();
+        let table = s.table.lock().unwrap_or_else(PoisonError::into_inner).clone();
         let missing = found.iter().filter(|f| !f.listed).count();
         Some(LostView {
             finished: s.is_finished(),
             line: tf!("Scanning… {} of {} · {}", human(s.done.load(Relaxed)), human(s.total), fmt_dur(s.elapsed_secs())),
             fraction: s.fraction(),
-            error: s.error.lock().unwrap().clone(),
+            error: s.error.lock().unwrap_or_else(PoisonError::into_inner).clone(),
             summary: if found.is_empty() {
                 i18n::tr("Nothing found.").to_string()
             } else if missing == 0 {
@@ -361,10 +362,10 @@ impl Recovery {
 
     /// The table style a restore of `chosen` would use, unless `gpt` picks one.
     pub fn lost_style(&self, chosen: &[usize], gpt: Option<bool>) -> Option<StyleHint> {
-        let cur = self.lost.lock().unwrap();
+        let cur = self.lost.lock().unwrap_or_else(PoisonError::into_inner);
         let s = &cur.as_ref()?.scan;
-        let found = s.found.lock().unwrap();
-        let table = s.table.lock().unwrap().clone()?;
+        let found = s.found.lock().unwrap_or_else(PoisonError::into_inner);
+        let table = s.table.lock().unwrap_or_else(PoisonError::into_inner).clone()?;
         let chosen: Vec<usize> = chosen.iter().copied().filter(|&i| i < found.len()).collect();
         let style = gpt.map(|g| if g { Style::Gpt } else { Style::Mbr }).unwrap_or_else(|| lost::suggested_style(&table, &found, &chosen));
         let overlap = chosen.iter().enumerate().any(|(k, &a)| chosen[k + 1..].iter().any(|&b| found[a].start < found[b].end() && found[b].start < found[a].end()));
@@ -373,13 +374,13 @@ impl Recovery {
 
     /// Hands a restore of `chosen` to the Partitions page as a dry run.
     pub fn lost_restore(&self, parts: &crate::parts::Parts, chosen: &[usize], gpt: bool) -> Result<Option<String>, String> {
-        let cur = self.lost.lock().unwrap();
+        let cur = self.lost.lock().unwrap_or_else(PoisonError::into_inner);
         let l = cur.as_ref().ok_or_else(|| i18n::tr("Scan first.").to_string())?;
         if !l.scan.is_finished() {
             return Err(i18n::tr("Wait for the scan to finish.").into());
         }
-        let found = l.scan.found.lock().unwrap().clone();
-        let table = l.scan.table.lock().unwrap().clone().ok_or_else(|| i18n::tr("The partition table couldn't be read.").to_string())?;
+        let found = l.scan.found.lock().unwrap_or_else(PoisonError::into_inner).clone();
+        let table = l.scan.table.lock().unwrap_or_else(PoisonError::into_inner).clone().ok_or_else(|| i18n::tr("The partition table couldn't be read.").to_string())?;
         let chosen: Vec<usize> = chosen.iter().copied().filter(|&i| i < found.len()).collect();
         if chosen.is_empty() {
             return Err(i18n::tr("Choose at least one partition.").into());
@@ -388,7 +389,7 @@ impl Recovery {
         let ops = lost::restore_ops(&l.scan.target.path, &table, &found, &chosen, style)?;
         let disk = l.disk.as_deref().and_then(|n| crate::health::disk(n).ok());
         parts.queue(disk.as_ref(), l.image.clone(), ops);
-        self.done.lock().unwrap().push(Extra { title: i18n::tr("Lost partition scan").into(), lines: chosen.iter().map(|&i| found[i].describe()).collect() });
+        self.done.lock().unwrap_or_else(PoisonError::into_inner).push(Extra { title: i18n::tr("Lost partition scan").into(), lines: chosen.iter().map(|&i| found[i].describe()).collect() });
         Ok(l.disk.clone())
     }
 }
@@ -409,11 +410,11 @@ pub fn default_report_path() -> String {
 
 impl Recovery {
     pub fn report_start(&self, jobs: &Jobs, path: &str, health: HashMap<String, Result<Health, String>>, mut extras: Vec<Extra>) -> Result<(), String> {
-        let mut cur = self.report.lock().unwrap();
+        let mut cur = self.report.lock().unwrap_or_else(PoisonError::into_inner);
         if cur.as_ref().is_some_and(|t| !t.is_finished()) {
             return Err(i18n::tr("The report is already being written.").into());
         }
-        extras.extend(self.done.lock().unwrap().iter().cloned());
+        extras.extend(self.done.lock().unwrap_or_else(PoisonError::into_inner).iter().cloned());
         let path = PathBuf::from(path.trim());
         let task = Task::spawn(move |_| {
             let disks = drives::list().map_err(|e| e.to_string())?;
@@ -430,7 +431,7 @@ impl Recovery {
     }
 
     pub fn report_status(&self) -> Option<ReportView> {
-        let mut cur = self.report.lock().unwrap();
+        let mut cur = self.report.lock().unwrap_or_else(PoisonError::into_inner);
         let t = cur.as_ref()?;
         if !t.is_finished() {
             return Some(ReportView { running: true, path: None, error: None });
@@ -446,7 +447,7 @@ impl Recovery {
 
     /// Titles of what the report will include besides the drives.
     pub fn extra_titles(&self, extras: &[Extra]) -> Vec<String> {
-        extras.iter().chain(self.done.lock().unwrap().iter()).map(|e| e.title.clone()).collect()
+        extras.iter().chain(self.done.lock().unwrap_or_else(PoisonError::into_inner).iter()).map(|e| e.title.clone()).collect()
     }
 }
 

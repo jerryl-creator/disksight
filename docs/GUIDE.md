@@ -123,8 +123,8 @@ version and the downloads.
   RW2, RAF, PEF, SRW) by their data when the filesystem is gone: a
   formatted card, a "RAW" drive, a whole disk or image. Copies the chosen
   files to a folder on another drive, keeping folders and dates. Works on
-  disks and on images made with Image disk
-  (`disksight-gui --recover-image FILE` opens one directly).
+  disks and on images made with Image disk (Recover files → "or an
+  image file").
 - **Report** – one self-contained HTML file with every drive's health,
   SMART attributes, details and storage map, plus this session's scans.
 
@@ -188,22 +188,36 @@ gh attestation verify DiskSight-<ver>-windows-x64-setup.exe -R jerryl-creator/di
 
 ## Build & run
 
+The terminal app:
+
 ```bash
-cargo build --release
-./target/release/disksight [PATH]
-./target/release/disksight-gui [PATH] [--tab overview|usage|health|tests|partitions|recovery|…]
-                              [--image FILE] [--theme aurora|midnight|ocean|…] [--renderer glow|wgpu]
+cargo build --release -p disksight
+./target/release/disksight [PATH] [--theme light|dark|…]
 ```
 
-Install for your user on Linux (binaries in `~/.local/bin`, icon and menu
-entries for KDE/GNOME; no sudo):
+The desktop app (needs Node.js; on Linux also WebKitGTK 4.1):
+
+```bash
+(cd crates/app/ui && npm install && npm run build)
+cargo build --release -p disksight-app
+./target/release/disksight-app [PATH] [--tab space|health/history|recover/clone|…]
+```
+
+`--tab` also takes the names of the classic app from 0.10 and earlier
+(`drive-info`, `speed`, `lost`, …). The installer, portable .exe and
+AppImage are built with the Tauri CLI; see
+[crates/app/README.md](../crates/app/README.md).
+
+Install the terminal app for your user on Linux (binary in
+`~/.local/bin`, icon and menu entry for KDE/GNOME; no sudo):
 
 ```bash
 sh packaging/install-linux.sh              # or --uninstall
 ```
 
-Windows package (zip with a per-user installer: Start menu shortcuts and an
-entry in Installed apps, no admin needed), built from Linux:
+Windows package of the terminal app (zip with a per-user installer: a
+Start menu shortcut and an entry in Installed apps, no admin needed),
+built from Linux:
 
 ```bash
 sh packaging/make-windows-zip.sh           # -> target/dist/disksight-<ver>-windows-x64.zip
@@ -215,41 +229,33 @@ NTFS reader check against a real NTFS image (needs `ntfs-3g` for `mkntfs`):
 sh packaging/test-ntfs-real.sh
 ```
 
-Appearance (palette icon, or `--tab appearance`): 11 themes (Aurora,
-Midnight, Graphite, Frost, Ocean, Forest, Ember, Paper, Sand, Mint, High
-contrast), **Match system light/dark mode** (pick one dark and one light
-theme; on by default on first run), an accent colour (theme's own, 8
-presets or any colour), text size (also Ctrl + / Ctrl − / Ctrl 0),
-drives list / icon rail / full sidebar / top tabs, comfortable or compact, details panel
-on/off.
-
-Languages: English, Simplified Chinese (简体中文), Traditional Chinese
-(繁體中文) and Malay (Bahasa Melayu), in the desktop app. It follows the
-system language at first; Appearance → Language changes it. Chinese uses
-the system's own font (Microsoft YaHei / JhengHei on Windows, Noto Sans
-CJK on Linux). The terminal version is English only for now.
+Settings (bottom left in the desktop app): 11 themes (Aurora, Midnight,
+Graphite, Frost, Ocean, Forest, Ember, Paper, Sand, Mint, High contrast)
+and the language: English, Simplified Chinese (简体中文), Traditional
+Chinese (繁體中文) or Malay (Bahasa Melayu). It follows the system
+language at first. The terminal app is English only for now.
 
 TUI themes: Terminal (your terminal's colours), Dark, Light, High contrast
 and No colour. **Ctrl+T** cycles and saves them (`~/.config/disksight/tui`);
 `disksight --theme light` picks one for a single run. With `NO_COLOR` set
 and nothing saved, the TUI starts without colour.
 
-Settings (theme, accent, text size, layout, Usage view mode, last folder) are saved as soon as they
-change in `~/.config/disksight/settings` or `%APPDATA%\disksight\settings`.
+Settings are saved as soon as they change in
+`~/.config/disksight/settings` or `%APPDATA%\disksight\settings`.
 
 SMART, drive info, the storage map, the surface scan and the recovery
-tools need raw disk access. **Restart as admin** (sidebar, or the button
-where admin is needed) reopens the GUI on the same page with administrator
+tools need raw disk access. **Restart as admin** (bottom left, or the
+button where admin is needed) reopens the app on the same page with administrator
 rights: the UAC prompt on Windows, the desktop password dialog (`pkexec`)
 on Linux. In the TUI, press `!` (sudo in the same terminal, or UAC).
 Settings, history and reports still go to your own folders.
 
 By hand: *Run as administrator* on Windows; on Linux,
-`sudo ~/.local/bin/disksight` for the TUI and, for the GUI, keep the
-display variables so it can open a window:
+`sudo ~/.local/bin/disksight` for the TUI and, for the desktop app, keep
+the display variables so it can open a window:
 
 ```bash
-sudo --preserve-env=WAYLAND_DISPLAY,XDG_RUNTIME_DIR,DISPLAY,XAUTHORITY ~/.local/bin/disksight-gui
+sudo --preserve-env=WAYLAND_DISPLAY,XDG_RUNTIME_DIR,DISPLAY,XAUTHORITY ./DiskSight-<ver>-linux-x86_64.AppImage
 ```
 
 Windows cross-build from Linux: `rustup target add x86_64-pc-windows-gnu`
@@ -289,8 +295,10 @@ read; temporary files are removed. On Windows run `disksight.exe
 
 ```bash
 truncate -s 2G practice.img          # sparse, uses no space
-./target/release/disksight-gui --tab partitions --image practice.img
 ```
+
+Then open it in Partitions ("Disk image file") in the desktop app, or
+with `o` on the Partitions tab of the terminal app.
 
 ## Tests
 
@@ -318,7 +326,6 @@ crates/core   scan, drives, smart, surface, prealloc, trash, units (+ win.rs FFI
                           backup, restore), safety.rs (blockers), tests.rs
 crates/tui    app.rs (state/keys), parts.rs (partitions tab), rescue.rs
               (recovery tab), checks.rs (speed, verify), ui.rs (drawing)
-crates/app   the desktop app: src/ (Tauri commands in Rust), ui/ (Svelte 5)
-crates/gui    DiskSight Classic: main.rs, parts.rs (partitions view), recovery.rs, info.rs, checks.rs, theme.rs (palette, fonts),
-              widgets.rs (layout bar, ring), icons.rs + assets/ (Phosphor, MIT)
+crates/app    the desktop app: src/ (Tauri commands in Rust), ui/ (Svelte 5,
+              Phosphor icon font in ui/public/fonts, MIT)
 ```

@@ -38,6 +38,13 @@ impl<T: Send + 'static> Task<T> {
     }
 }
 
+/// Runs `f`, turning a panic into an error, so a job that hits a bug
+/// still ends (and says so) instead of showing "running" forever. The
+/// panic itself is logged by the program's panic hook.
+pub fn guard<T>(f: impl FnOnce() -> std::io::Result<T>) -> std::io::Result<T> {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)).unwrap_or_else(|_| Err(std::io::Error::other(crate::t!("internal error (see log)"))))
+}
+
 impl<T> Task<T> {
     pub fn is_finished(&self) -> bool {
         self.finished.load(Relaxed)
@@ -64,5 +71,21 @@ impl<T> Task<T> {
     /// Takes the result once the job has finished.
     pub fn take(&self) -> Option<Result<T, String>> {
         if self.is_finished() { self.result.lock().unwrap().take() } else { None }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn guard_turns_a_panic_into_an_error() {
+        let ok = guard(|| Ok(7));
+        assert_eq!(ok.unwrap(), 7);
+        let hook = std::panic::take_hook();
+        std::panic::set_hook(Box::new(|_| {}));
+        let r: std::io::Result<()> = guard(|| panic!("bug"));
+        std::panic::set_hook(hook);
+        assert!(r.unwrap_err().to_string().contains("internal error"));
     }
 }

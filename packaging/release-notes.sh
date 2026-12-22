@@ -43,12 +43,12 @@ cat <<NOTES
 $SECTION
 
 ### Downloads
-**DiskSight**, the new app:
+**DiskSight**:
 - **Windows**: \`DiskSight-$FILEVER-windows-x64-setup.exe\`, a per-user installer (no admin needed). Or \`DiskSight-$FILEVER-windows-x64.exe\`, the same app as one portable file: no install, just run it (needs WebView2, which Windows 10 and 11 already have). SmartScreen may warn because they are not code-signed: *More info → Run anyway*.
 - **Linux** (x86-64): \`DiskSight-$FILEVER-linux-x86_64.AppImage\`, make it executable (\`chmod +x\`) and run it.
 
-**DiskSight Classic** (the egui app) and the terminal app:
-- **Windows**: \`disksight-$FILEVER-windows-x64.zip\`, unzip, then run \`disksight-gui.exe\` (or \`install.cmd\` to add it to the Start menu).
+**The terminal app**:
+- **Windows**: \`disksight-$FILEVER-windows-x64.zip\`, unzip, then run \`disksight.exe\` (or \`install.cmd\` to add it to the Start menu; this also removes DiskSight Classic from 0.10 and earlier).
 - **Linux** (x86-64, glibc 2.35+): \`disksight-$FILEVER-linux-x64.tar.gz\`, unpack, then run \`sh packaging/install-linux.sh\`.
 
 Check a download: compare it with \`SHA256SUMS.txt\`, or verify that it was built here from this tag:

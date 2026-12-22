@@ -214,13 +214,29 @@ pub fn upgrade_old() {
 fn scheduled_program() -> Option<PathBuf> {
     #[cfg(windows)]
     {
-        None
+        task_program(&schtasks(&["/Query", "/TN", NAME, "/XML"]).ok()?)
     }
     #[cfg(not(windows))]
     {
         let unit = std::fs::read_to_string(unit_dir().join(format!("{NAME}.service"))).ok()?;
         exec_program(&unit)
     }
+}
+
+/// The program in a task's XML: `<Command>"C:\…\disksight-gui.exe"</Command>`.
+/// Up to 0.10 the classic app set the task up, and 0.11 no longer ships
+/// that program, so the task is repaired when this finds it gone.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn task_program(xml: &str) -> Option<PathBuf> {
+    let start = xml.find("<Command>")? + "<Command>".len();
+    let cmd = &xml[start..start + xml[start..].find("</Command>")?];
+    let cmd = cmd.replace("&quot;", "\"").replace("&amp;", "&").replace("&apos;", "'");
+    let cmd = cmd.trim();
+    let path = match cmd.strip_prefix('"') {
+        Some(rest) => rest.split('"').next()?,
+        None => cmd.split(" --").next()?,
+    };
+    (!path.is_empty()).then(|| PathBuf::from(path))
 }
 
 /// The program in a unit's `ExecStart="…" --check-health` line.
@@ -362,6 +378,17 @@ mod tests {
         let err = String::from_utf8_lossy(&out.stderr);
         assert!(out.status.success(), "{err}");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn task_program_reads_the_command() {
+        // As `schtasks /Query /XML` prints it: the quotes come back as
+        // &quot; when the whole line was given as the command.
+        let xml = "<Exec>\n      <Command>&quot;C:\\Users\\me\\AppData\\Local\\Programs\\disksight\\disksight-gui.exe&quot; --check-health</Command>\n    </Exec>";
+        assert_eq!(task_program(xml), Some(PathBuf::from("C:\\Users\\me\\AppData\\Local\\Programs\\disksight\\disksight-gui.exe")));
+        let xml = "<Command>\"C:\\Program Files\\DiskSight\\disksight-app.exe\"</Command><Arguments>--check-health</Arguments>";
+        assert_eq!(task_program(xml), Some(PathBuf::from("C:\\Program Files\\DiskSight\\disksight-app.exe")));
+        assert_eq!(task_program("<Task></Task>"), None);
     }
 
     #[cfg(not(windows))]

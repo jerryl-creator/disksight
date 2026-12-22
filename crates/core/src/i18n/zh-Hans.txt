@@ -4462,3 +4462,18 @@
 
 = No connected drive looks like it holds {}. If it is on one of these, pick it anyway.
 > 没有已连接的磁盘看起来存放着 {}。如果它在下列磁盘之一上，仍可直接选择。
+
+= Details were saved to {}
+> 详细信息已保存到 {}
+
+= DiskSight could not open its window:\n\n{}
+> DiskSight 无法打开窗口：\n\n{}
+
+= DiskSight needs Microsoft Edge WebView2, which Windows 10 and 11 normally have. Install the WebView2 Runtime from microsoft.com (search for "WebView2 Runtime"), or use the installer (…-setup.exe), which adds it.
+> DiskSight 需要 Microsoft Edge WebView2，Windows 10 和 11 通常已自带。请从 microsoft.com 安装 WebView2 Runtime（搜索 "WebView2 Runtime"），或改用会自动安装它的安装程序（…-setup.exe）。
+
+= DiskSight stopped because of an internal error:\n\n{}\n\nDetails were saved to {}
+> DiskSight 因内部错误而停止：\n\n{}\n\n详细信息已保存到 {}
+
+= The copy stopped partway: the new drive is not usable yet. Start the copy again to finish it.
+> 复制中途停止：新磁盘目前还不能使用。请重新开始复制以完成它。

@@ -400,7 +400,9 @@ pub fn start(plan: Plan) -> Arc<Job> {
         let before = j.plan.target.disk.as_ref().and_then(counters);
         match open(&j.plan) {
             Ok(dev) => {
-                if let Err(e) = run(&dev, &j) {
+                let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run(&dev, &j)))
+                    .unwrap_or_else(|_| Err(crate::t!("internal error (see log)").into()));
+                if let Err(e) = r {
                     *j.error.lock().unwrap() = Some(e);
                 }
             }

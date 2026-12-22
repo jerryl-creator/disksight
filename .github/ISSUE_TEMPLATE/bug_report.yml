@@ -21,10 +21,9 @@ body:
     attributes:
       label: Which app?
       options:
-        - DiskSight (the new app, disksight-app)
-        - DiskSight Classic (disksight-gui)
+        - DiskSight (the desktop app)
         - Terminal app (disksight)
-        - More than one
+        - Both
     validations:
       required: true
   - type: input
@@ -60,7 +59,6 @@ body:
     attributes:
       label: Anything else?
       description: |
-        Screenshots, the drive involved, or crash details. The desktop apps
-        log errors and crashes in the temp folder (`%TEMP%` on Windows,
-        usually `/tmp` on Linux): `disksight-app.log` for DiskSight,
-        `disksight-gui.log` for DiskSight Classic.
+        Screenshots, the drive involved, or crash details. DiskSight logs
+        errors and crashes to `disksight-app.log` in the temp folder
+        (`%TEMP%` on Windows, usually `/tmp` on Linux).

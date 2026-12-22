@@ -131,14 +131,14 @@ pub fn start(target: Target, skip_inside: bool) -> Arc<Scan> {
     });
     let s = scan.clone();
     std::thread::spawn(move || {
-        let r = (|| -> std::io::Result<()> {
+        let r = crate::task::guard(|| -> std::io::Result<()> {
             let table = partition::io::read_table(&s.target)?;
             *s.table.lock().unwrap() = Some(table.clone());
             let f = crate::rawio::open_read(&s.target.path)?;
             let found = search(&f, s.target.size, &table, skip_inside, &s.done, &s.cancel, |x| s.found.lock().unwrap().push(x.clone()));
             *s.found.lock().unwrap() = found;
             Ok(())
-        })();
+        });
         if let Err(e) = r {
             *s.error.lock().unwrap() = Some(crate::rawio::denied(e).to_string());
         }

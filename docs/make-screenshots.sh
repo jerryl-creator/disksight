@@ -3,8 +3,7 @@
 # demo disk image, so no real paths, names or serial numbers appear.
 #
 #   sh docs/make-screenshots.sh            # everything
-#   sh docs/make-screenshots.sh app        # the DiskSight app (Tauri) only
-#   sh docs/make-screenshots.sh gui        # DiskSight Classic (egui) only
+#   sh docs/make-screenshots.sh app        # the DiskSight app only
 #   sh docs/make-screenshots.sh tui        # TUI animation only
 #   sh docs/make-screenshots.sh compose    # theme strip + social preview
 #
@@ -78,31 +77,7 @@ EOF
     echo "demo disk: $DISK"
 }
 
-# ------------------------------------------------------------- GUI shots
-
-# Runs the GUI with a fresh config ($1 = settings lines) and saves the
-# window, without title bar or shadow, as $OUT/$2.png. Extra args follow.
-# Pages that show your own folders (Tests) are left out on purpose.
-shot() {
-    settings=$1 name=$2
-    shift 2
-    cfg=$WORK/cfg-$name
-    mkdir -p "$cfg/disksight"
-    printf '%b' "$settings" > "$cfg/disksight/settings"
-    # DATA: a data folder (health history) other than your own.
-    DISKSIGHT_SCREENSHOT=1 DISKSIGHT_WINDOW=${WINDOW:-1120x720} XDG_CONFIG_HOME=$cfg XDG_DATA_HOME=${DATA:-$WORK/data-empty} ./target/release/disksight-gui "$@" >/dev/null 2>&1 &
-    pid=$!
-    sleep "${WAIT:-4}"
-    spectacle -b -n -a -e -S -o "$WORK/$name.png" 2>/dev/null
-    sleep 1
-    kill "$pid" 2>/dev/null || true
-    wait "$pid" 2>/dev/null || true
-    # 1600 px wide is sharp on high-DPI screens and still small.
-    magick "$WORK/$name.png" -resize '1600x>' -strip "${DEST:-$OUT}/$name.png"
-    echo "  $name.png"
-}
-
-DARK='theme=Aurora\nfollow_system=off\nsidebar=full\n'
+# ------------------------------------------------------------- demo data
 
 CARD=/tmp/demo-card.img
 
@@ -142,34 +117,12 @@ PY
     done
 }
 
-gui() {
-    [ -d "$DEMO" ] || demo_data
-    [ -f "$DISK" ] || demo_disk
-    cargo build --release -q -p disksight-gui
-    echo "GUI screenshots:"
-    shot "${DARK}usage_mode=treemap\n" usage "$DEMO" --tab usage
-    shot "${DARK}usage_mode=files\n" files "$DEMO" --tab usage
-    shot "$DARK" partitions --tab partitions --image "$DISK"
-    shot "$DARK" assistant --tab assistant
-    shot "$DARK" appearance --tab appearance
-    [ -f "$CARD" ] || demo_card
-    WAIT=7 WINDOW=1120x1180 shot "$DARK" recover --recover-image "$CARD"
-    demo_history
-    DATA=$WORK/data shot "${DARK}zoom=0.80\n" history --tab history
-    for t in paper ocean ember high-contrast; do
-        n=$(echo "$t" | tr -d -)
-        DEST=$SRC shot "theme=$t\nfollow_system=off\nsidebar=full\nusage_mode=treemap\n" "theme-$n" "$DEMO" --tab usage
-    done
-    cp "$OUT/usage.png" "$SRC/theme-aurora.png"
-}
-
 # ------------------------------------------------------------- app shots
 
 # The DiskSight app (crates/app), debug build: its demo switches
 # (DISKSIGHT_DEMO) and the simulated drive only exist there. The drive
 # list shows just the demo disk image (DISKSIGHT_FAKE_ONLY), so no model
-# name or serial number of this machine appears. The README images are the
-# app's; DiskSight Classic shots go to target/screenshots/classic.
+# name or serial number of this machine appears.
 ashot() {
     settings=$1 name=$2
     shift 2
@@ -298,10 +251,9 @@ compose() {
 
 case "${1:-all}" in
     app) app ;;
-    gui) DEST=$SRC/classic; mkdir -p "$DEST"; export DEST; gui ;;
     tui) tui ;;
     compose) compose ;;
     data) demo_data; demo_disk ;;
     all) demo_data; demo_disk; app; tui; compose ;;
-    *) echo "usage: $0 [all|app|gui|tui|compose|data]" >&2; exit 2 ;;
+    *) echo "usage: $0 [all|app|tui|compose|data]" >&2; exit 2 ;;
 esac

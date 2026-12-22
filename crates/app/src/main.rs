@@ -18,6 +18,7 @@ mod settings;
 mod tests;
 mod space;
 
+use std::sync::PoisonError;
 use disksight_core::{drives, history, i18n, tf};
 use dto::{Drive, Health};
 use jobs::Jobs;
@@ -150,7 +151,7 @@ fn drives() -> Result<Vec<Drive>, String> {
 /// SMART health of one drive; cached unless `force`.
 #[tauri::command]
 async fn health(app: State<'_, App>, name: String, force: bool) -> Result<Health, String> {
-    if !force && let Some(h) = app.health.lock().unwrap().get(&name) {
+    if !force && let Some(h) = app.health.lock().unwrap_or_else(PoisonError::into_inner).get(&name) {
         return h.clone();
     }
     let disk = drives::list()
@@ -164,8 +165,8 @@ async fn health(app: State<'_, App>, name: String, force: bool) -> Result<Health
         .map_err(|e| e.to_string())?;
     job.finish();
     let r = raw.as_ref().map(Health::from).map_err(Clone::clone);
-    app.health_raw.lock().unwrap().insert(name.clone(), raw);
-    app.health.lock().unwrap().insert(name, r.clone());
+    app.health_raw.lock().unwrap_or_else(PoisonError::into_inner).insert(name.clone(), raw);
+    app.health.lock().unwrap_or_else(PoisonError::into_inner).insert(name, r.clone());
     r
 }
 
@@ -313,7 +314,7 @@ fn elevate_available() -> bool {
 
 fn health_of(app: &App, disk: Option<&str>) -> Option<disksight_core::smart::Status> {
     use disksight_core::smart::Status;
-    let h = app.health.lock().unwrap();
+    let h = app.health.lock().unwrap_or_else(PoisonError::into_inner);
     match disk.and_then(|d| h.get(d))?.as_ref().ok()?.status {
         "good" => Some(Status::Good),
         "warning" => Some(Status::Warning),
@@ -531,7 +532,7 @@ fn report_info(app: State<'_, App>) -> (String, Vec<String>) {
 
 #[tauri::command]
 fn report_start(app: State<'_, App>, path: String) -> Result<(), String> {
-    let health = app.health_raw.lock().unwrap().clone();
+    let health = app.health_raw.lock().unwrap_or_else(PoisonError::into_inner).clone();
     app.recovery.report_start(&app.jobs, &path, health, extras(&app))
 }
 

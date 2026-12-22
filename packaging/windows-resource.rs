@@ -1,4 +1,4 @@
-// Shared by crates/gui/build.rs and crates/tui/build.rs via include!().
+// Used by crates/tui/build.rs via include!().
 // Embeds the app icon and version information into Windows executables.
 fn windows_resource(description: &str) {
     let target = std::env::var("TARGET").unwrap_or_default();

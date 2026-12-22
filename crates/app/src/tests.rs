@@ -5,6 +5,7 @@
 //! plan's token, the box ticked and the drive's name typed, and plans
 //! again before it starts.
 
+use std::sync::PoisonError;
 use crate::jobs::Jobs;
 use disksight_core::bench::{self, Bench};
 use disksight_core::drives::Disk;
@@ -81,8 +82,8 @@ impl Tests {
     pub fn extras(&self) -> Vec<disksight_core::report::Extra> {
         use disksight_core::report::Extra;
         let mut out = Vec::new();
-        if let Some(s) = self.surface.lock().unwrap().clone().filter(|s| s.is_finished()) {
-            let bad = s.bad.lock().unwrap();
+        if let Some(s) = self.surface.lock().unwrap_or_else(PoisonError::into_inner).clone().filter(|s| s.is_finished()) {
+            let bad = s.bad.lock().unwrap_or_else(PoisonError::into_inner);
             let mut lines = vec![tf!("{}: {} of {} read in {}, {} block(s) with read errors, {} slow (>200 ms)",
                 s.disk_name,
                 human(s.done.load(Relaxed)),
@@ -97,10 +98,10 @@ impl Tests {
             }
             out.push(Extra { title: i18n::tr("Surface scan").into(), lines });
         }
-        if let Some(b) = self.bench.lock().unwrap().clone().filter(|b| b.is_finished() && !b.rows.lock().unwrap().is_empty()) {
+        if let Some(b) = self.bench.lock().unwrap_or_else(PoisonError::into_inner).clone().filter(|b| b.is_finished() && !b.rows.lock().unwrap_or_else(PoisonError::into_inner).is_empty()) {
             out.push(Extra { title: i18n::tr("Speed test").into(), lines: b.summary() });
         }
-        if let Some(v) = self.verify.lock().unwrap().clone().filter(|v| v.is_finished()) {
+        if let Some(v) = self.verify.lock().unwrap_or_else(PoisonError::into_inner).clone().filter(|v| v.is_finished()) {
             out.push(Extra { title: i18n::tr("Fill & verify").into(), lines: vec![v.plan.dir.display().to_string(), v.verdict().text] });
         }
         out
@@ -155,10 +156,10 @@ pub struct RemapView {
 
 impl Tests {
     pub fn surface_start(&self, jobs: &Jobs, disk: &Disk) -> Result<(), String> {
-        if self.remap.lock().unwrap().as_ref().is_some_and(|j| !j.is_finished()) {
+        if self.remap.lock().unwrap_or_else(PoisonError::into_inner).as_ref().is_some_and(|j| !j.is_finished()) {
             return Err(i18n::tr("A repair is running.").into());
         }
-        let mut cur = self.surface.lock().unwrap();
+        let mut cur = self.surface.lock().unwrap_or_else(PoisonError::into_inner);
         if cur.as_ref().is_some_and(|s| !s.is_finished()) {
             return Err(i18n::tr("A surface scan is already running.").into());
         }
@@ -183,13 +184,13 @@ impl Tests {
     }
 
     pub fn surface_stop(&self) {
-        if let Some(s) = &*self.surface.lock().unwrap() {
+        if let Some(s) = &*self.surface.lock().unwrap_or_else(PoisonError::into_inner) {
             s.stop();
         }
     }
 
     pub fn surface_status(&self, squares: usize) -> Option<SurfaceView> {
-        let s = self.surface.lock().unwrap().clone()?;
+        let s = self.surface.lock().unwrap_or_else(PoisonError::into_inner).clone()?;
         let bad = s.count(surface::Cell::Error);
         let (state, state_text) = if !s.is_finished() {
             ("running", i18n::tr("Scanning…").to_string())
@@ -209,7 +210,7 @@ impl Tests {
             format!("{}{eta}", fmt_dur(s.elapsed().as_secs()))
         );
         let (cells, per) = buckets(s.chunks(), squares, |a, b| s.worst(a, b) as u8);
-        let list = s.bad.lock().unwrap();
+        let list = s.bad.lock().unwrap_or_else(PoisonError::into_inner);
         Some(SurfaceView {
             disk: s.disk_name.clone(),
             finished: s.is_finished(),
@@ -217,7 +218,7 @@ impl Tests {
             state_text,
             line,
             fraction: s.fraction(),
-            error: s.error.lock().unwrap().clone(),
+            error: s.error.lock().unwrap_or_else(PoisonError::into_inner).clone(),
             cells,
             square: tf!("1 square ≈ {}", human(per as u64 * surface::CHUNK)),
             legend: surface::Cell::ALL[1..].iter().map(|c| (c.label(), s.count(*c))).collect(),
@@ -231,8 +232,8 @@ impl Tests {
 
     /// The finished scan of `disk`, if it found something to repair.
     fn scan_of(&self, disk: &Disk) -> Result<Arc<Scan>, String> {
-        let s = self.surface.lock().unwrap().clone().ok_or_else(|| i18n::tr("Scan the drive first.").to_string())?;
-        if !s.is_finished() || s.disk_name != disk.name || s.error.lock().unwrap().is_some() {
+        let s = self.surface.lock().unwrap_or_else(PoisonError::into_inner).clone().ok_or_else(|| i18n::tr("Scan the drive first.").to_string())?;
+        if !s.is_finished() || s.disk_name != disk.name || s.error.lock().unwrap_or_else(PoisonError::into_inner).is_some() {
             return Err(i18n::tr("Scan the drive first.").into());
         }
         Ok(s)
@@ -244,18 +245,18 @@ impl Tests {
         let plan = remap::plan(disk, &scan, refresh_slow, health);
         let token = self.tokens.fetch_add(1, Relaxed) + 1;
         let view = RemapPlanView { token, ok: plan.ok(), text: plan.describe(), confirm: plan.confirm_text(), has_bad: !plan.bad.is_empty() };
-        *self.remap_plan.lock().unwrap() = Some((token, refresh_slow, plan));
+        *self.remap_plan.lock().unwrap_or_else(PoisonError::into_inner) = Some((token, refresh_slow, plan));
         Ok(view)
     }
 
     /// Starts the repair shown with `token`, once the box is ticked (when
     /// data is lost), the name typed, and a fresh plan is the same.
     pub fn remap_start(&self, jobs: &Jobs, disk: &Disk, token: u64, typed: &str, understood: bool, health: Option<Status>) -> Result<(), String> {
-        let mut cur = self.remap.lock().unwrap();
+        let mut cur = self.remap.lock().unwrap_or_else(PoisonError::into_inner);
         if cur.as_ref().is_some_and(|j| !j.is_finished()) {
             return Err(i18n::tr("A repair is running.").into());
         }
-        let (refresh_slow, shown) = match self.remap_plan.lock().unwrap().take() {
+        let (refresh_slow, shown) = match self.remap_plan.lock().unwrap_or_else(PoisonError::into_inner).take() {
             Some((t, r, p)) if t == token => (r, p),
             _ => return Err(i18n::tr("Check the plan again first.").into()),
         };
@@ -284,26 +285,26 @@ impl Tests {
     }
 
     pub fn remap_stop(&self) {
-        if let Some(j) = &*self.remap.lock().unwrap() {
+        if let Some(j) = &*self.remap.lock().unwrap_or_else(PoisonError::into_inner) {
             j.stop();
         }
     }
 
     /// Forgets a finished repair.
     pub fn remap_close(&self) {
-        let mut j = self.remap.lock().unwrap();
+        let mut j = self.remap.lock().unwrap_or_else(PoisonError::into_inner);
         if j.as_ref().is_some_and(|j| j.is_finished()) {
             *j = None;
         }
-        *self.remap_plan.lock().unwrap() = None;
+        *self.remap_plan.lock().unwrap_or_else(PoisonError::into_inner) = None;
     }
 
     pub fn remap_status(&self) -> Option<RemapView> {
-        let j = self.remap.lock().unwrap().clone()?;
+        let j = self.remap.lock().unwrap_or_else(PoisonError::into_inner).clone()?;
         let s = j.summary();
         let logical = j.plan.target.logical;
         let finished = j.is_finished();
-        let error = j.error.lock().unwrap().clone();
+        let error = j.error.lock().unwrap_or_else(PoisonError::into_inner).clone();
         let result = if !finished {
             None
         } else if error.is_some() {
@@ -342,7 +343,7 @@ impl Tests {
             summary: remap::describe(&s, logical),
             result,
             error,
-            counters: j.counters.lock().unwrap().iter().map(|(n, b, a)| (i18n::tr_any(n).to_string(), format!("{} → {}", f(b), f(a)))).collect(),
+            counters: j.counters.lock().unwrap_or_else(PoisonError::into_inner).iter().map(|(n, b, a)| (i18n::tr_any(n).to_string(), format!("{} → {}", f(b), f(a)))).collect(),
             zeroed,
             failed,
         })
@@ -356,7 +357,7 @@ impl Tests {
     }
 
     pub fn bench_start(&self, jobs: &Jobs, dir: &str, size: usize) -> Result<(), String> {
-        let mut cur = self.bench.lock().unwrap();
+        let mut cur = self.bench.lock().unwrap_or_else(PoisonError::into_inner);
         if cur.as_ref().is_some_and(|b| !b.is_finished()) {
             return Err(i18n::tr("A speed test is already running.").into());
         }
@@ -383,14 +384,14 @@ impl Tests {
     }
 
     pub fn bench_stop(&self) {
-        if let Some(b) = &*self.bench.lock().unwrap() {
+        if let Some(b) = &*self.bench.lock().unwrap_or_else(PoisonError::into_inner) {
             b.stop();
         }
     }
 
     pub fn bench_status(&self) -> Option<BenchView> {
-        let b = self.bench.lock().unwrap().clone()?;
-        let curve = b.curve.lock().unwrap().clone();
+        let b = self.bench.lock().unwrap_or_else(PoisonError::into_inner).clone()?;
+        let curve = b.curve.lock().unwrap_or_else(PoisonError::into_inner).clone();
         let mut drop_note = None;
         if curve.len() >= 3 {
             let low = curve.iter().copied().fold(f64::MAX, f64::min);
@@ -404,7 +405,7 @@ impl Tests {
             finished: b.is_finished(),
             phase: i18n::tr_any(b.phase()).to_string(),
             fraction: b.fraction() as f64,
-            error: b.error.lock().unwrap().clone(),
+            error: b.error.lock().unwrap_or_else(PoisonError::into_inner).clone(),
             cached: b.is_finished() && !b.uncached.load(Relaxed),
             rows: b
                 .rows
@@ -449,7 +450,7 @@ impl Tests {
     }
 
     pub fn verify_start(&self, jobs: &Jobs, dir: &str, amount: &str, disk: Option<&str>, health: Option<Status>, keep: bool) -> Result<(), String> {
-        let mut cur = self.verify.lock().unwrap();
+        let mut cur = self.verify.lock().unwrap_or_else(PoisonError::into_inner);
         if cur.as_ref().is_some_and(|v| !v.is_finished()) {
             return Err(i18n::tr("Fill & verify is already running.").into());
         }
@@ -471,16 +472,16 @@ impl Tests {
     }
 
     pub fn verify_stop(&self) {
-        if let Some(v) = &*self.verify.lock().unwrap() {
+        if let Some(v) = &*self.verify.lock().unwrap_or_else(PoisonError::into_inner) {
             v.stop();
         }
     }
 
     pub fn verify_status(&self, squares: usize) -> Option<VerifyView> {
-        let v = self.verify.lock().unwrap().clone()?;
+        let v = self.verify.lock().unwrap_or_else(PoisonError::into_inner).clone()?;
         let done = v.is_finished();
-        let ws = v.write_speed.lock().unwrap().map_or(String::new(), |s| tf!(" · write {}/s", human(s as u64)));
-        let rs = v.read_speed.lock().unwrap().map_or(String::new(), |s| tf!(" · read {}/s", human(s as u64)));
+        let ws = v.write_speed.lock().unwrap_or_else(PoisonError::into_inner).map_or(String::new(), |s| tf!(" · write {}/s", human(s as u64)));
+        let rs = v.read_speed.lock().unwrap_or_else(PoisonError::into_inner).map_or(String::new(), |s| tf!(" · read {}/s", human(s as u64)));
         let speeds = format!("{ws}{rs}");
         let line = tf!("{} written · {} checked{speeds} · {}", human(v.written.load(Relaxed)), human(v.checked.load(Relaxed)), fmt_dur(v.elapsed_secs()));
         let (cells, per) = buckets(v.map.len(), squares, |a, b| v.worst(a, b) as u8);
@@ -502,7 +503,7 @@ impl Tests {
             phase: i18n::tr_any(v.phase()).to_string(),
             line,
             fraction: v.fraction() as f64,
-            error: v.error.lock().unwrap().clone(),
+            error: v.error.lock().unwrap_or_else(PoisonError::into_inner).clone(),
             cells,
             square: tf!("1 square ≈ {}", human(per as u64 * (1 << 20))),
             legend: [verify::Cell::Written, verify::Cell::Ok, verify::Cell::Corrupt, verify::Cell::Unreadable]

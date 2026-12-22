@@ -1,5 +1,6 @@
 //! Background jobs, listed for the job tray.
 
+use std::sync::PoisonError;
 use serde::Serialize;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
 use std::sync::{Arc, Mutex, OnceLock};
@@ -58,7 +59,7 @@ impl Jobs {
     pub fn add_live(&self, icon: &'static str, label: Box<dyn Fn() -> String + Send + Sync>, page: &'static str, progress: Option<Progress>) -> Handle {
         let done = Arc::new(AtomicBool::new(false));
         let id = self.next.fetch_add(1, Relaxed);
-        self.list.lock().unwrap().push(Entry { id, icon, label, page, progress, done: done.clone() });
+        self.list.lock().unwrap_or_else(PoisonError::into_inner).push(Entry { id, icon, label, page, progress, done: done.clone() });
         if let Some(f) = self.on_add.get() {
             f();
         }
@@ -71,7 +72,7 @@ impl Jobs {
 
     /// Running jobs; finished ones are dropped from the list.
     pub fn list(&self) -> Vec<JobView> {
-        let mut list = self.list.lock().unwrap();
+        let mut list = self.list.lock().unwrap_or_else(PoisonError::into_inner);
         list.retain(|e| !e.done.load(Relaxed));
         list.iter()
             .map(|e| JobView {

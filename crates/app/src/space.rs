@@ -3,6 +3,7 @@
 //! The tree stays here (it can hold millions of entries); the interface
 //! asks for one folder at a time, by its path of child indices.
 
+use std::sync::PoisonError;
 use crate::jobs::Jobs;
 use disksight_core::category::Category;
 use disksight_core::scan::{self, Node, Progress, ScanOptions};
@@ -171,7 +172,7 @@ impl Space {
         let path = scan::clean_path(std::fs::canonicalize(&path).map_err(|e| format!("{}: {e}", path.display()))?);
         let progress = Arc::new(Progress::default());
         {
-            let mut g = self.inner.lock().unwrap();
+            let mut g = self.inner.lock().unwrap_or_else(PoisonError::into_inner);
             if let Some(p) = g.running.take() {
                 p.cancel();
             }
@@ -191,9 +192,9 @@ impl Space {
         );
         let inner = self.inner.clone();
         std::thread::spawn(move || {
-            let r = scan::scan(&path, &ScanOptions::default(), &progress);
+            let r = disksight_core::task::guard(|| scan::scan(&path, &ScanOptions::default(), &progress));
             drop(job);
-            let mut g = inner.lock().unwrap();
+            let mut g = inner.lock().unwrap_or_else(PoisonError::into_inner);
             // A newer scan replaced this one: drop the result.
             if !g.running.as_ref().is_some_and(|p| Arc::ptr_eq(p, &progress)) {
                 return;
@@ -210,13 +211,13 @@ impl Space {
     }
 
     pub fn cancel(&self) {
-        if let Some(p) = &self.inner.lock().unwrap().running {
+        if let Some(p) = &self.inner.lock().unwrap_or_else(PoisonError::into_inner).running {
             p.cancel();
         }
     }
 
     pub fn status(&self) -> Status {
-        let g = self.inner.lock().unwrap();
+        let g = self.inner.lock().unwrap_or_else(PoisonError::into_inner);
         let p = g.running.as_deref();
         Status {
             root: g.root.display().to_string(),
@@ -232,7 +233,7 @@ impl Space {
     }
 
     pub fn folder(&self, path: Vec<usize>) -> Result<Folder, String> {
-        let g = self.inner.lock().unwrap();
+        let g = self.inner.lock().unwrap_or_else(PoisonError::into_inner);
         let t = g.tree.as_ref().ok_or("no scan")?;
         let n = t.at(&path).ok_or("no such folder")?;
         let mut crumbs = vec![g.root.display().to_string()];
@@ -256,7 +257,7 @@ impl Space {
     }
 
     pub fn cleanup(&self) -> Vec<Suggestion> {
-        let g = self.inner.lock().unwrap();
+        let g = self.inner.lock().unwrap_or_else(PoisonError::into_inner);
         let Some(t) = &g.tree else { return Vec::new() };
         cleanup::suggest(t, now())
             .into_iter()
@@ -265,7 +266,7 @@ impl Space {
     }
 
     pub fn find(&self, path: Vec<usize>, text: String, category: Option<usize>, older_days: Option<u32>) -> Result<Found, String> {
-        let g = self.inner.lock().unwrap();
+        let g = self.inner.lock().unwrap_or_else(PoisonError::into_inner);
         let t = g.tree.as_ref().ok_or("no scan")?;
         let n = t.at(&path).ok_or("no such folder")?;
         let f = scan::Filter {
@@ -309,14 +310,14 @@ impl Space {
 
     /// The dry run: what moving these to the trash would do.
     pub fn trash_plan(&self, items: Vec<Vec<usize>>) -> (u64, Vec<TrashPlan>) {
-        let g = self.inner.lock().unwrap();
+        let g = self.inner.lock().unwrap_or_else(PoisonError::into_inner);
         (g.generation, Self::plans(&g, &items))
     }
 
     /// Moves the planned items to the trash, if the tree is still the one
     /// the plan was made from. Returns one line per item.
     pub fn trash_apply(&self, generation: u64, items: Vec<Vec<usize>>) -> Result<Vec<String>, String> {
-        let mut g = self.inner.lock().unwrap();
+        let mut g = self.inner.lock().unwrap_or_else(PoisonError::into_inner);
         if g.generation != generation || g.running.is_some() {
             return Err(i18n::tr("The folder changed since this was planned. Review it again.").to_string());
         }
@@ -350,7 +351,7 @@ impl Space {
     }
 
     pub fn reveal(&self, path: Vec<usize>) -> Result<(), String> {
-        let g = self.inner.lock().unwrap();
+        let g = self.inner.lock().unwrap_or_else(PoisonError::into_inner);
         let t = g.tree.as_ref().ok_or("no scan")?;
         t.at(&path).ok_or("no such item")?;
         platform::reveal(&scan::path_of(&g.root, t, &path))

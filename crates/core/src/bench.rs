@@ -175,7 +175,7 @@ pub fn start(plan: Plan) -> Arc<Bench> {
     });
     let b2 = b.clone();
     std::thread::spawn(move || {
-        if let Err(e) = run(&b2) {
+        if let Err(e) = crate::task::guard(|| run(&b2)) {
             *b2.error.lock().unwrap() = Some(e.to_string());
         }
         *b2.phase.lock().unwrap() = if b2.cancelled() { crate::t!("Stopped") } else { crate::t!("Done") };

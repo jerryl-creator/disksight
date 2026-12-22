@@ -1,4 +1,4 @@
-// Generated from crates/gui/src/icons.rs: Phosphor codepoints (MIT), for public/fonts/Phosphor.ttf.
+// Phosphor icon codepoints (MIT), for public/fonts/Phosphor.ttf. Add a name by looking up its codepoint in the font.
 export const icons = {
   HOUSE: '\u{E2C2}',
   HARD_DRIVES: '\u{E2A0}',

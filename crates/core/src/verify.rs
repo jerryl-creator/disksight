@@ -268,7 +268,7 @@ pub fn start_with(plan: Plan, keep_files: bool, between: impl FnOnce(&Path) + Se
     });
     let v2 = v.clone();
     std::thread::spawn(move || {
-        let r = run(&v2, between);
+        let r = crate::task::guard(|| run(&v2, between));
         if let Err(e) = r {
             *v2.error.lock().unwrap() = Some(e.to_string());
         }

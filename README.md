@@ -16,7 +16,7 @@ Get it from [Releases](https://github.com/jerryl-creator/disksight/releases).
 | | Windows | Linux |
 |---|---|---|
 | **DiskSight** | `…-windows-x64-setup.exe` (installer) or `…-windows-x64.exe` (portable) | `…-linux-x86_64.AppImage` (`chmod +x`, then run) |
-| **DiskSight Classic** + terminal app | `…-windows-x64.zip` (run `install.cmd`) | `…-linux-x64.tar.gz` (run `sh packaging/install-linux.sh`) |
+| **Terminal app** | `…-windows-x64.zip` (run `install.cmd`) | `…-linux-x64.tar.gz` (run `sh packaging/install-linux.sh`) |
 
 No admin rights needed to install. Windows may say *Windows protected
 your PC* because the files are not code-signed: click **More info → Run
@@ -74,13 +74,16 @@ The terminal app has the same tabs and works over SSH:
 
 ![DiskSight TUI: browsing folders, drives, tests, recovery and themes](docs/images/tui.gif)
 
-## Three apps, one core
+## Two apps, one core
 
 | binary | what |
 |---|---|
 | `disksight-app` | **DiskSight**, the desktop app (Tauri + Svelte) |
-| `disksight-gui` | **DiskSight Classic**, the previous desktop app (egui) |
 | `disksight` | the terminal app (ratatui) |
+
+DiskSight Classic, the earlier desktop app, was dropped in 0.11.0. The
+terminal app's installers remove it, and settings and health history
+stay.
 
 Build from source with `cargo build --release`; see the
 [guide](docs/GUIDE.md#build--run) for the desktop app, Windows builds and

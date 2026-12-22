@@ -4,6 +4,7 @@
 //! still exactly what was reviewed. The core write path re-checks the
 //! safety blockers and the table on disk, and saves a backup first.
 
+use std::sync::PoisonError;
 use crate::jobs::Jobs;
 use disksight_core::drives::Disk;
 use disksight_core::partition::{self as pt, Editor, Op, Style, Target, io as ptio};
@@ -322,7 +323,7 @@ impl Parts {
     /// are queued the open target stays (the interface shows it locked),
     /// unless `force` (Reload, Back to disks after discarding).
     pub fn open(&self, disk: Option<&Disk>, image: Option<String>, force: bool) -> View {
-        let mut s = self.inner.lock().unwrap();
+        let mut s = self.inner.lock().unwrap_or_else(PoisonError::into_inner);
         let image = image.filter(|p| !p.trim().is_empty()).map(|p| PathBuf::from(p.trim()));
         if let Some(p) = &image
             && let Err(e) = Target::image(p)
@@ -343,12 +344,12 @@ impl Parts {
     }
 
     pub fn view(&self) -> View {
-        self.inner.lock().unwrap().view()
+        self.inner.lock().unwrap_or_else(PoisonError::into_inner).view()
     }
 
     /// Queues one change (dry run).
     pub fn push(&self, spec: OpSpec) -> Result<View, String> {
-        let mut s = self.inner.lock().unwrap();
+        let mut s = self.inner.lock().unwrap_or_else(PoisonError::into_inner);
         let op = s.op(spec)?;
         let ed = s.ed_mut().ok_or_else(|| i18n::tr("no partition table loaded").to_string())?;
         let desc = op.describe(&ed.current);
@@ -359,7 +360,7 @@ impl Parts {
     }
 
     pub fn undo(&self) -> View {
-        let mut s = self.inner.lock().unwrap();
+        let mut s = self.inner.lock().unwrap_or_else(PoisonError::into_inner);
         if let Some(ed) = s.ed_mut() {
             ed.undo();
         }
@@ -369,7 +370,7 @@ impl Parts {
     }
 
     pub fn clear(&self) -> View {
-        let mut s = self.inner.lock().unwrap();
+        let mut s = self.inner.lock().unwrap_or_else(PoisonError::into_inner);
         if let Some(ed) = s.ed_mut() {
             ed.clear();
         }
@@ -381,7 +382,7 @@ impl Parts {
     /// Loads a drive or image and queues `ops`: the lost-partition scan
     /// hands a restore over for review this way.
     pub fn queue(&self, disk: Option<&Disk>, image: Option<PathBuf>, ops: Vec<Op>) {
-        let mut s = self.inner.lock().unwrap();
+        let mut s = self.inner.lock().unwrap_or_else(PoisonError::into_inner);
         s.image = image;
         s.load(disk);
         let mut errors = Vec::new();
@@ -403,7 +404,7 @@ impl Parts {
 
     /// The dry run of the queued changes, with a token to write it.
     pub fn write_plan(&self) -> Result<Plan, String> {
-        let mut s = self.inner.lock().unwrap();
+        let mut s = self.inner.lock().unwrap_or_else(PoisonError::into_inner);
         let plan = s.ed().ok_or_else(|| i18n::tr("no partition table loaded").to_string())?.plan();
         let token = s.generation;
         let out = Plan { ok: plan.ok(), text: plan.describe(), token };
@@ -413,7 +414,7 @@ impl Parts {
 
     /// Writes the plan last shown, if nothing changed since.
     pub fn write(&self, jobs: &Jobs, disk: Option<&Disk>, token: u64) -> Result<Done, String> {
-        let mut s = self.inner.lock().unwrap();
+        let mut s = self.inner.lock().unwrap_or_else(PoisonError::into_inner);
         let plan = match s.plan.take() {
             Some((t, p)) if t == token && t == s.generation => p,
             _ => return Err(i18n::tr("The changes were edited after this review. Review them again.").into()),
@@ -442,7 +443,7 @@ impl Parts {
     }
 
     pub fn grow_status(&self, disk: Option<&Disk>) -> Option<GrowView> {
-        let mut s = self.inner.lock().unwrap();
+        let mut s = self.inner.lock().unwrap_or_else(PoisonError::into_inner);
         let g = s.grow.as_ref()?;
         if !g.task.is_finished() {
             return Some(GrowView { finished: false, note: g.task.note(), text: g.text.clone() });
@@ -454,7 +455,7 @@ impl Parts {
     }
 
     pub fn restore_plan(&self, disk: Option<&Disk>, file: &str) -> Result<Plan, String> {
-        let mut s = self.inner.lock().unwrap();
+        let mut s = self.inner.lock().unwrap_or_else(PoisonError::into_inner);
         if s.pending() {
             return Err(i18n::tr("Write or clear the queued changes first.").into());
         }
@@ -467,7 +468,7 @@ impl Parts {
     }
 
     pub fn restore(&self, disk: Option<&Disk>, token: u64) -> Result<Done, String> {
-        let mut s = self.inner.lock().unwrap();
+        let mut s = self.inner.lock().unwrap_or_else(PoisonError::into_inner);
         let plan = match s.restore.take() {
             Some((t, p)) if t == token && t == s.generation => p,
             _ => return Err(i18n::tr("The disk was reloaded after this review. Review it again.").into()),

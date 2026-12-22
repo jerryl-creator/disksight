@@ -3,6 +3,7 @@
 //! token and the destination's typed name, makes the plan again and only
 //! starts when nothing changed since it was shown.
 
+use std::sync::PoisonError;
 use crate::jobs::Jobs;
 use disksight_core::cloning::{self, Health, Job, Outcome, Plan, Side};
 use disksight_core::drives::{self, Bus, Disk};
@@ -279,18 +280,18 @@ impl Cloner {
             src: s.label.clone(),
             dst: d.label.clone(),
         };
-        *self.plan.lock().unwrap() = Some(Shown { token, src: s, dst: d, grow, health, plan });
+        *self.plan.lock().unwrap_or_else(PoisonError::into_inner) = Some(Shown { token, src: s, dst: d, grow, health, plan });
         view
     }
 
     /// Starts the copy shown with `token`, once `typed` matches the
     /// destination's name and a fresh plan is the same as the one shown.
     pub fn start(&self, jobs: &Jobs, token: u64, typed: &str) -> Result<(), String> {
-        let mut job = self.job.lock().unwrap();
+        let mut job = self.job.lock().unwrap_or_else(PoisonError::into_inner);
         if job.as_ref().is_some_and(|j| !j.is_finished()) {
             return Err(i18n::tr("A copy is already running.").into());
         }
-        let shown = match self.plan.lock().unwrap().take() {
+        let shown = match self.plan.lock().unwrap_or_else(PoisonError::into_inner).take() {
             Some(s) if s.token == token => s,
             _ => return Err(i18n::tr("Check the plan again first.").into()),
         };
@@ -326,27 +327,27 @@ impl Cloner {
         );
         crate::recovery::end_when(h, move || b.is_finished());
         *job = Some(j);
-        *self.verify_since.lock().unwrap() = None;
+        *self.verify_since.lock().unwrap_or_else(PoisonError::into_inner) = None;
         Ok(())
     }
 
     pub fn stop(&self) {
-        if let Some(j) = &*self.job.lock().unwrap() {
+        if let Some(j) = &*self.job.lock().unwrap_or_else(PoisonError::into_inner) {
             j.stop();
         }
     }
 
     /// Forgets a finished copy, for "Copy another drive".
     pub fn reset(&self) {
-        let mut j = self.job.lock().unwrap();
+        let mut j = self.job.lock().unwrap_or_else(PoisonError::into_inner);
         if j.as_ref().is_some_and(|j| j.is_finished()) {
             *j = None;
         }
-        *self.plan.lock().unwrap() = None;
+        *self.plan.lock().unwrap_or_else(PoisonError::into_inner) = None;
     }
 
     pub fn status(&self) -> Option<JobView> {
-        let j = self.job.lock().unwrap().clone()?;
+        let j = self.job.lock().unwrap_or_else(PoisonError::into_inner).clone()?;
         let plan = &j.plan;
         let copied = j.copied.load(Relaxed);
         let secs = j.elapsed().as_secs();
@@ -359,7 +360,7 @@ impl Cloner {
         let (vt, vd) = (j.verify_total.load(Relaxed), j.verified.load(Relaxed));
         let verifying = j.phase_index() >= 6 && vt > 0;
         let verify_line = if verifying {
-            let (since, base) = *self.verify_since.lock().unwrap().get_or_insert((Instant::now(), vd));
+            let (since, base) = *self.verify_since.lock().unwrap_or_else(PoisonError::into_inner).get_or_insert((Instant::now(), vd));
             let left = time_left(vd - base, vt - base, since.elapsed().as_secs()).unwrap_or_default();
             tf!("{} of {} {left}", human(vd), human(vt))
         } else {

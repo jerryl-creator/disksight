@@ -783,7 +783,10 @@ pub fn start(plan: Plan) -> Arc<Job> {
     std::thread::spawn(move || {
         let _awake = crate::keep_awake();
         let outcome = match open_both(&j.plan) {
-            Ok((src, dst)) => run(&src, &dst, &j),
+            Ok((src, dst)) => std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run(&src, &dst, &j))).unwrap_or_else(|_| Outcome::Failed {
+                error: crate::t!("internal error (see log)").into(),
+                state: crate::t!("The copy stopped partway: the new drive is not usable yet. Start the copy again to finish it.").into(),
+            }),
             Err(e) => Outcome::Failed { error: e, state: crate::t!("Nothing was written.").into() },
         };
         finish(&j, outcome);
