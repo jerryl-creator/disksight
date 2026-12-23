@@ -19,6 +19,12 @@ follow [Semantic Versioning](https://semver.org/).
 
 ### Changed
 - The Windows zip and Linux tarball hold only the terminal app.
+- Slow work (moving folders to the trash, searching a big scan, listing
+  drives, reading a partition table) no longer runs on the window's own
+  thread, so the window doesn't freeze meanwhile.
+- Less processor use: on Linux the page no longer redraws for about three
+  seconds each time its scrollbar shows, and the app no longer keeps
+  asking for background jobs while none run. Scrollbars have a new look.
 
 ### Fixed
 - A long job that hits an internal error (surface scan, speed test, fill

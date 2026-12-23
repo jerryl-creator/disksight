@@ -18,6 +18,8 @@ class SpaceState {
   scannedFor = $state<string | null>(null);
   /** An open "move to trash" confirmation. */
   confirm = $state<{ generation: number; plans: TrashPlan[]; result: string[] | null } | null>(null);
+  /** Items are being moved to the trash right now. */
+  trashing = $state(false);
   cleanupOpen = $state(false);
   private seen = -1;
   private timer: ReturnType<typeof setInterval> | null = null;
@@ -26,6 +28,7 @@ class SpaceState {
     this.error = null;
     this.input = path;
     this.scannedFor = forDrive;
+    this.loads++; // An answer about the old scan no longer counts.
     try {
       await spaceApi.start(path);
       this.path = [];
@@ -70,17 +73,25 @@ class SpaceState {
     if (d === 'select') this.selected = [0];
   }
 
+  private loads = 0;
   async load() {
+    // Only the newest call counts: a slow older answer must not show another
+    // folder than `path` says.
+    const n = ++this.loads;
     if (!this.status?.has_tree) {
       this.folder = null;
       return;
     }
+    let f: Folder;
     try {
-      this.folder = await spaceApi.folder(this.path);
+      f = await spaceApi.folder(this.path);
     } catch {
+      if (n !== this.loads) return;
       this.path = [];
-      this.folder = await spaceApi.folder([]);
+      f = await spaceApi.folder([]);
     }
+    if (n !== this.loads) return;
+    this.folder = f;
     this.selected = this.selected.filter((i) => i < (this.folder?.children.length ?? 0));
   }
 
@@ -113,13 +124,16 @@ class SpaceState {
   }
 
   async doTrash() {
-    if (!this.confirm) return;
-    const ok = this.confirm.plans.filter((p) => !p.problems.length).map((p) => p.path);
+    const c = this.confirm;
+    if (!c || this.trashing) return;
+    this.trashing = true;
+    const ok = c.plans.filter((p) => !p.problems.length).map((p) => p.path);
     try {
-      this.confirm.result = await spaceApi.trashApply(this.confirm.generation, ok);
+      c.result = await spaceApi.trashApply(c.generation, ok);
     } catch (e) {
-      this.confirm.result = [`✗ ${e}`];
+      c.result = [`✗ ${e}`];
     }
+    this.trashing = false;
     this.selected = [];
     this.seen = -1;
     this.poll();

@@ -71,8 +71,11 @@
 
   let lastGen = -1;
   let lastCheck = -1;
+  let polls = 0;
   async function poll() {
+    const n = ++polls;
     const s = await filesApi.status();
+    if (n !== polls) return; // A newer look is on its way.
     st = changed(st, s);
     if (s.generation !== lastGen) {
       lastGen = s.generation;
@@ -88,9 +91,12 @@
     }
   }
   let lastReload = 0;
+  let reloads = 0;
   async function reload() {
+    const n = ++reloads;
     lastReload = Date.now();
     const p = await filesApi.view({ ...q, offset: 0, limit: q.offset + q.limit });
+    if (n !== reloads) return; // The filter changed meanwhile.
     rows = p.rows;
     shown = p.shown;
     kinds = p.kinds;

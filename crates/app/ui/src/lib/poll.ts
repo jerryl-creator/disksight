@@ -57,3 +57,15 @@ export function latest() {
     );
   };
 }
+
+/** Runs calls one after another in the order they were made, for calls that
+ *  change what the Rust side has open: the last one made is the one that
+ *  stays. A failed call doesn't stop the next. */
+export function inOrder() {
+  let last: Promise<unknown> = Promise.resolve();
+  return <T>(call: () => Promise<T>): Promise<T> => {
+    const p = last.then(call, call);
+    last = p;
+    return p;
+  };
+}

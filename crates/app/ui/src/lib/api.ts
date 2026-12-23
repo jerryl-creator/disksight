@@ -1,5 +1,6 @@
 // Calls into the Rust side (crates/app/src/main.rs) and the data it returns.
 import { invoke } from '@tauri-apps/api/core';
+import { inOrder } from './poll';
 
 export interface Partition {
   name: string;
@@ -153,8 +154,9 @@ export interface TrashPlan {
   problems: string[];
 }
 
+const scanOrder = inOrder();
 export const spaceApi = {
-  start: (path: string) => invoke<void>('scan_start', { path }),
+  start: (path: string) => scanOrder(() => invoke<void>('scan_start', { path })),
   cancel: () => invoke<void>('scan_cancel'),
   status: () => invoke<ScanStatus>('scan_status'),
   folder: (path: number[]) => invoke<Folder>('folder', { path }),
@@ -374,8 +376,9 @@ export type OpSpec =
   | { kind: 'delete'; number: number }
   | { kind: 'new_table'; gpt: boolean };
 
+const partsOrder = inOrder();
 export const partsApi = {
-  open: (disk: string | null, image: string | null, force: boolean) => invoke<PartsView>('parts_open', { disk, image, force }),
+  open: (disk: string | null, image: string | null, force: boolean) => partsOrder(() => invoke<PartsView>('parts_open', { disk, image, force })),
   view: () => invoke<PartsView>('parts_view'),
   push: (op: OpSpec) => invoke<PartsView>('parts_push', { op }),
   undo: () => invoke<PartsView>('parts_undo'),

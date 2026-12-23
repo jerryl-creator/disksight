@@ -255,8 +255,27 @@ code {
 
 .scroll {
   overflow-y: auto;
-  scrollbar-width: thin;
-  scrollbar-color: var(--border) transparent;
+}
+
+/* Our own scrollbars. WebKitGTK's fading ones redraw the window for about
+   three seconds after every scroll; styled ones cost nothing at rest.
+   (Setting scrollbar-width or -color would switch these rules off.) */
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--border);
+  background-clip: padding-box;
+  border: 2px solid transparent;
+  border-radius: 5px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background-color: var(--weak);
+}
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner {
+  background: transparent;
 }
 
 /* ---- surfaces */

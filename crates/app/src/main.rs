@@ -101,6 +101,12 @@ fn page_name(t: &str) -> String {
     .to_string()
 }
 
+// A plain `command` runs on the window's own thread, which is fine for a
+// quick look at memory. Anything that touches a disk, walks a long list or
+// waits for a lock such work holds is `command(async)`, so the window never
+// freezes. Those can finish out of order: the interface orders the calls
+// where it matters (see `inOrder` and `latest` in poll.ts).
+
 #[tauri::command]
 fn info() -> Info {
     let settings = settings::load();
@@ -143,7 +149,7 @@ fn set_setting(key: String, value: String) -> Result<(), String> {
     settings::set(&key, &value).map_err(|e| e.to_string())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn drives() -> Result<Vec<Drive>, String> {
     drives::list().map(|d| d.iter().map(Drive::from).collect()).map_err(|e| e.to_string())
 }
@@ -154,10 +160,11 @@ async fn health(app: State<'_, App>, name: String, force: bool) -> Result<Health
     if !force && let Some(h) = app.health.lock().unwrap_or_else(PoisonError::into_inner).get(&name) {
         return h.clone();
     }
-    let disk = drives::list()
+    let n = name.clone();
+    let disk = tauri::async_runtime::spawn_blocking(move || drives::list().map(|v| v.into_iter().find(|d| d.name == n)))
+        .await
         .map_err(|e| e.to_string())?
-        .into_iter()
-        .find(|d| d.name == name)
+        .map_err(|e| e.to_string())?
         .ok_or_else(|| i18n::tr("That drive is no longer connected.").to_string())?;
     let job = app.jobs.add("HEARTBEAT", i18n::tr("Reading drive health"), "health", None);
     let raw = tauri::async_runtime::spawn_blocking(move || history::read_smart(&disk).map_err(|e| e.to_string()))
@@ -175,53 +182,53 @@ fn jobs(app: State<'_, App>) -> Vec<jobs::JobView> {
     app.jobs.list()
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn scan_start(app: State<'_, App>, path: String) -> Result<(), String> {
     app.space.start(&app.jobs, path)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn scan_cancel(app: State<'_, App>) {
     app.space.cancel();
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn scan_status(app: State<'_, App>) -> space::Status {
     app.space.status()
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn folder(app: State<'_, App>, path: Vec<usize>) -> Result<space::Folder, String> {
     app.space.folder(path)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn cleanup(app: State<'_, App>) -> Vec<space::Suggestion> {
     app.space.cleanup()
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn find_files(app: State<'_, App>, path: Vec<usize>, text: String, category: Option<usize>, older_days: Option<u32>) -> Result<space::Found, String> {
     app.space.find(path, text, category, older_days)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn trash_plan(app: State<'_, App>, items: Vec<Vec<usize>>) -> (u64, Vec<space::TrashPlan>) {
     app.space.trash_plan(items)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn trash_apply(app: State<'_, App>, generation: u64, items: Vec<Vec<usize>>) -> Result<Vec<String>, String> {
     app.space.trash_apply(generation, items)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn reveal(app: State<'_, App>, path: Vec<usize>) -> Result<(), String> {
     app.space.reveal(path)
 }
 
 /// Shows a file (a saved report, an image) in the file manager.
-#[tauri::command]
+#[tauri::command(async)]
 fn reveal_file(path: String) -> Result<(), String> {
     disksight_core::platform::reveal(std::path::Path::new(&path))
 }
@@ -322,12 +329,12 @@ fn health_of(app: &App, disk: Option<&str>) -> Option<disksight_core::smart::Sta
     }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn test_volumes() -> Vec<tests::Vol> {
     tests::volumes(&drives::list().unwrap_or_default())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn surface_start(app: State<'_, App>, name: String) -> Result<(), String> {
     let d = health::disk(&name)?;
     app.tests.surface_start(&app.jobs, &d)
@@ -343,7 +350,7 @@ fn surface_status(app: State<'_, App>, squares: usize) -> Option<tests::SurfaceV
     app.tests.surface_status(squares)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn bench_plan(dir: String, size: usize) -> tests::PlanView {
     tests::Tests::bench_plan(&dir, size)
 }
@@ -390,12 +397,12 @@ fn disk_opt(name: Option<&str>) -> Option<drives::Disk> {
     name.and_then(|n| health::disk(n).ok())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn parts_open(app: State<'_, App>, disk: Option<String>, image: Option<String>, force: bool) -> parts::View {
     app.parts.open(disk_opt(disk.as_deref()).as_ref(), image, force)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn parts_view(app: State<'_, App>) -> parts::View {
     app.parts.view()
 }
@@ -415,7 +422,7 @@ fn parts_clear(app: State<'_, App>) -> parts::View {
     app.parts.clear()
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn parts_write_plan(app: State<'_, App>) -> Result<parts::Plan, String> {
     app.parts.write_plan()
 }
@@ -426,12 +433,12 @@ async fn parts_write(app: State<'_, App>, disk: Option<String>, token: u64) -> R
     app.parts.write(&app.jobs, d.as_ref(), token)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn parts_grow_status(app: State<'_, App>, disk: Option<String>) -> Option<parts::GrowView> {
     app.parts.grow_status(disk_opt(disk.as_deref()).as_ref())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn parts_restore_plan(app: State<'_, App>, disk: Option<String>, file: String) -> Result<parts::Plan, String> {
     app.parts.restore_plan(disk_opt(disk.as_deref()).as_ref(), &file)
 }
@@ -460,12 +467,12 @@ async fn rec_steps(app: State<'_, App>, id: usize, disk: Option<String>) -> Resu
     .map_err(|e| e.to_string())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn img_sources() -> Vec<recovery::ImgSource> {
     recovery::img_sources()
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn img_suggest(source: String) -> Option<String> {
     recovery::img_suggest(&source)
 }
@@ -490,7 +497,7 @@ fn img_status(app: State<'_, App>, squares: usize) -> Option<recovery::ImgView> 
     app.recovery.img_status(squares)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn lost_start(app: State<'_, App>, disk: Option<String>, image: Option<String>, deep: bool) -> Result<(), String> {
     let d = disk_opt(disk.as_deref());
     app.recovery.lost_start(&app.jobs, d.as_ref(), image, deep)
@@ -511,7 +518,7 @@ fn lost_style(app: State<'_, App>, chosen: Vec<usize>, gpt: Option<bool>) -> Opt
     app.recovery.lost_style(&chosen, gpt)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn lost_restore(app: State<'_, App>, chosen: Vec<usize>, gpt: bool) -> Result<Option<String>, String> {
     app.recovery.lost_restore(&app.parts, &chosen, gpt)
 }
@@ -547,12 +554,12 @@ async fn files_sources(app: State<'_, App>, refresh: bool, disk: Option<String>)
     Ok((v, disk.and_then(|d| app.files.source_for(&d))))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn files_add_image(app: State<'_, App>, path: String) -> Result<usize, String> {
     app.files.add_image(&path)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn files_start(app: State<'_, App>, idx: usize, deep: bool, free_only: bool) -> Result<(), String> {
     app.files.start(&app.jobs, idx, deep, free_only)
 }
@@ -562,12 +569,12 @@ fn files_stop(app: State<'_, App>) {
     app.files.stop()
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn files_status(app: State<'_, App>) -> files::Status {
     app.files.status(&app.jobs)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn files_view(app: State<'_, App>, q: files::Query) -> files::Page {
     app.files.view(&q)
 }
@@ -577,7 +584,7 @@ fn files_tick(app: State<'_, App>, i: usize, on: bool) {
     app.files.tick(i, on)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn files_select(app: State<'_, App>, q: files::Query, none: bool) {
     app.files.select(&q, none)
 }

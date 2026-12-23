@@ -11,7 +11,7 @@
   const total = $derived(ok.reduce((a, p) => a + p.size, 0));
 </script>
 
-<Dialog onclose={() => (space.confirm = null)}>
+<Dialog onclose={() => !space.trashing && (space.confirm = null)}>
   <h2><Icon name="TRASH" size={22} color="var(--red)" /> {t('Move to trash')}</h2>
   {#if !c.result}
     <p class="weak">{t('Items go to the trash, so they can be restored from there.')}</p>
@@ -25,8 +25,8 @@
       {/each}
     </ul>
     <div class="row">
-      <button onclick={() => (space.confirm = null)}>{t('Cancel')}</button>
-      <button class="primary red" disabled={!ok.length} onclick={() => space.doTrash()}>
+      <button disabled={space.trashing} onclick={() => (space.confirm = null)}>{t('Cancel')}</button>
+      <button class="primary red" disabled={!ok.length || space.trashing} onclick={() => space.doTrash()}>
         <Icon name="TRASH" /> {tf('Move {} to trash ({})', ok.length, human(total))}
       </button>
     </div>

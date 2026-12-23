@@ -125,8 +125,9 @@ class AppState {
     } else if (start === 'recovery') {
       this.tab = 'recover';
     }
+    // Listen first, so a job starting right now isn't missed.
+    await listen('job-added', () => this.pollJobs());
     this.pollJobs();
-    listen('job-added', () => this.pollJobs());
   }
 
   async loadDrives() {
@@ -152,23 +153,28 @@ class AppState {
   }
 
   private jobsKey = '';
+  private jobsLook = 0;
   private jobsTimer: ReturnType<typeof setTimeout> | undefined;
 
-  /** Follows background jobs: often while one runs, rarely when idle. The
-   *  list is only replaced when it changed, so idle polls redraw nothing. */
+  /** Follows background jobs while any run. When idle it stops: the
+   *  `job-added` event starts it again. */
   async pollJobs() {
     clearTimeout(this.jobsTimer);
+    const n = ++this.jobsLook;
+    let again = false;
     try {
       const jobs = await api.jobs();
+      if (n !== this.jobsLook) return; // A newer look is on its way.
       const key = JSON.stringify(jobs);
       if (key !== this.jobsKey) {
         this.jobsKey = key;
         this.jobs = jobs;
       }
     } catch {
-      // Try again on the next tick.
+      again = true;
     }
-    this.jobsTimer = setTimeout(() => this.pollJobs(), this.jobs.length ? 400 : 1500);
+    clearTimeout(this.jobsTimer);
+    if (again || this.jobs.length) this.jobsTimer = setTimeout(() => this.pollJobs(), 400);
   }
 
   pickDrive(i: number) {
