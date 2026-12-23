@@ -798,7 +798,7 @@ dependencies = [
 
 [[package]]
 name = "disksight"
-version = "0.10.1"
+version = "0.11.0"
 dependencies = [
  "anyhow",
  "disksight-core",
@@ -808,7 +808,7 @@ dependencies = [
 
 [[package]]
 name = "disksight-app"
-version = "0.10.1"
+version = "0.11.0"
 dependencies = [
  "disksight-core",
  "serde",
@@ -819,7 +819,7 @@ dependencies = [
 
 [[package]]
 name = "disksight-core"
-version = "0.10.1"
+version = "0.11.0"
 dependencies = [
  "gptman",
  "libc",

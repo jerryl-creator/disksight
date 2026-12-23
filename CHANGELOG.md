@@ -6,6 +6,8 @@ follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-23
+
 ### Removed
 - **DiskSight Classic** (the egui app, `disksight-gui`). The DiskSight
   app has every page it had. Settings and health history stay. The
@@ -427,7 +429,8 @@ First release (withdrawn; use 0.1.1).
 - TUI: the same tabs, keyboard-driven, with five colour themes.
 - Fuzz tests for every parser that reads from a disk.
 
-[Unreleased]: https://github.com/jerryl-creator/disksight/compare/v0.10.1...HEAD
+[Unreleased]: https://github.com/jerryl-creator/disksight/compare/v0.11.0...HEAD
+[0.11.0]: https://github.com/jerryl-creator/disksight/compare/v0.10.1...v0.11.0
 [0.10.1]: https://github.com/jerryl-creator/disksight/compare/v0.10.0...v0.10.1
 [0.10.0]: https://github.com/jerryl-creator/disksight/releases/tag/v0.10.0
 [0.9.0]: https://github.com/jerryl-creator/disksight/releases/tag/v0.9.0
