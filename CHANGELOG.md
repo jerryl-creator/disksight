@@ -6,7 +6,7 @@ follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-## [0.11.0] - 2026-12-23
+## [0.11.0] - 2026-12-24
 
 ### Removed
 - **DiskSight Classic** (the egui app, `disksight-gui`). The DiskSight
