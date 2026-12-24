@@ -235,6 +235,13 @@ and the language: English, Simplified Chinese (简体中文), Traditional
 Chinese (繁體中文) or Malay (Bahasa Melayu). It follows the system
 language at first. The terminal app is English only for now.
 
+**Tell me about new versions** (also in Settings, on by default): at start
+the desktop app asks GitHub for the latest version number, at most once a
+day, and shows a notice that opens the download page. It sends nothing
+about you or your drives (GitHub sees your IP address, as any website does)
+and never downloads or installs anything. The terminal app never goes
+online.
+
 TUI themes: Terminal (your terminal's colours), Dark, Light, High contrast
 and No colour. **Ctrl+T** cycles and saves them (`~/.config/disksight/tui`);
 `disksight --theme light` picks one for a single run. With `NO_COLOR` set

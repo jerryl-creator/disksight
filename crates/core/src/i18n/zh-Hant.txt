@@ -4477,3 +4477,21 @@
 
 = The copy stopped partway: the new drive is not usable yet. Start the copy again to finish it.
 > 複製中途停止：新磁碟目前還不能使用。請重新開始複製以完成它。
+
+= Updates
+> 更新
+
+= Tell me about new versions
+> 有新版本時通知我
+
+= Asks GitHub for the latest version number, at most once a day. Nothing about your drives is sent, and nothing is installed.
+> 向 GitHub 查詢最新版本號，每天最多一次。不會傳送任何磁碟資訊，也不會安裝任何內容。
+
+= Opens the download page in your browser
+> 在瀏覽器中開啟下載頁面
+
+= {} is available
+> {} 已推出
+
+= Open this page in your browser:
+> 請在瀏覽器中開啟此頁面：

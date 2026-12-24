@@ -1,5 +1,6 @@
 // What the whole interface shares: drives, the picked drive and page,
 // health results and running jobs.
+import { update } from './update.svelte';
 import { listen } from '@tauri-apps/api/event';
 import { api, type Drive, type Health, type Info, type Job } from './api';
 import { setTable } from './i18n';
@@ -126,6 +127,8 @@ class AppState {
       this.tab = 'recover';
     }
     // Listen first, so a job starting right now isn't missed.
+    // Not in screenshots.
+    if (!this.info.demo) update.start();
     await listen('job-added', () => this.pollJobs());
     this.pollJobs();
   }

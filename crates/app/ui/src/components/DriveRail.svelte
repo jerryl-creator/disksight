@@ -7,6 +7,8 @@
   import Icon from './Icon.svelte';
   import SettingsMenu from './SettingsMenu.svelte';
   import AdminButton from './AdminButton.svelte';
+  import UpdateNotice from './UpdateNotice.svelte';
+  import { update } from '../lib/update.svelte';
 
   const statusOf = (name: string) => {
     const h = app.health[name];
@@ -58,6 +60,7 @@
 
   <div class="grow"></div>
   <div class="foot">
+    {#if update.newer}<UpdateNotice version={update.newer} />{/if}
     <AdminButton compact />
     <SettingsMenu />
     <span class="who xsmall">

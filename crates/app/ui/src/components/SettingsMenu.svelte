@@ -2,6 +2,7 @@
   // Theme and language, from the gear in the top bar.
   import { app } from '../lib/state.svelte';
   import { t } from '../lib/i18n';
+  import { update } from '../lib/update.svelte';
   import Icon from './Icon.svelte';
 
   const THEMES = ['aurora', 'midnight', 'graphite', 'ocean', 'forest', 'ember', 'frost', 'sand', 'mint', 'paper', 'high-contrast'];
@@ -36,6 +37,10 @@
           <button class="chip" class:on={app.info?.lang === code} onclick={() => app.setLanguage(code)}>{name}</button>
         {/each}
       </div>
+
+      <span class="label">{t('Updates')}</span>
+      <label class="row nowrap small"><input type="checkbox" checked={update.on} onchange={(e) => update.set(e.currentTarget.checked)} /> {t('Tell me about new versions')}</label>
+      <p class="weak xsmall">{t('Asks GitHub for the latest version number, at most once a day. Nothing about your drives is sent, and nothing is installed.')}</p>
 
       <p class="weak xsmall ver">DiskSight {app.info?.version}</p>
     </div>

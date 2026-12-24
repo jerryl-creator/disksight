@@ -82,6 +82,9 @@ export const api = {
   drives: () => invoke<Drive[]>('drives'),
   health: (name: string, force = false) => invoke<Health>('health', { name, force }),
   jobs: () => invoke<Job[]>('jobs'),
+  updateStart: () => invoke<{ on: boolean; ask: boolean; newer: string | null }>('update_start'),
+  updateFound: (tag: string) => invoke<string | null>('update_found', { tag }),
+  updateOpen: () => invoke<void>('update_open'),
 };
 
 // ---- Space

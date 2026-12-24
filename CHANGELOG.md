@@ -6,6 +6,12 @@ follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- **A notice when a new version is out**, with a button that opens the
+  download page. The desktop app asks GitHub for the version number at
+  most once a day; nothing is downloaded or installed. Settings has a
+  switch to turn it off.
+
 ## [0.11.0] - 2026-12-24
 
 ### Removed

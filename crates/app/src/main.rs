@@ -17,6 +17,7 @@ mod recovery;
 mod settings;
 mod tests;
 mod space;
+mod update;
 
 use std::sync::PoisonError;
 use disksight_core::{drives, history, i18n, tf};
@@ -147,6 +148,22 @@ fn translations(lang: String) -> HashMap<&'static str, &'static str> {
 #[tauri::command]
 fn set_setting(key: String, value: String) -> Result<(), String> {
     settings::set(&key, &value).map_err(|e| e.to_string())
+}
+
+/// Whether a newer version is known, and whether to ask GitHub now.
+#[tauri::command]
+fn update_start() -> update::Update {
+    update::start()
+}
+
+#[tauri::command]
+fn update_found(tag: String) -> Option<String> {
+    update::found(&tag)
+}
+
+#[tauri::command(async)]
+fn update_open() -> Result<(), String> {
+    update::open_page()
 }
 
 #[tauri::command(async)]
@@ -721,7 +738,7 @@ fn main() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            info, translations, set_setting, drives, health, jobs, scan_start, scan_cancel, scan_status, folder, cleanup, find_files,
+            info, translations, set_setting, update_start, update_found, update_open, drives, health, jobs, scan_start, scan_cancel, scan_status, folder, cleanup, find_files,
             trash_plan, trash_apply, reveal, home, history, set_auto_check, identity, storage_map, restart_as_admin, elevate_available,
             test_volumes, surface_start, surface_stop, surface_status, bench_plan, bench_start, bench_stop, bench_status,
             verify_plan, verify_start, verify_stop, verify_status,

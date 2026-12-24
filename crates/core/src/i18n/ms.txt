@@ -4477,3 +4477,21 @@
 
 = The copy stopped partway: the new drive is not usable yet. Start the copy again to finish it.
 > Salinan berhenti separuh jalan: pemacu baharu belum boleh digunakan. Mulakan salinan semula untuk menyelesaikannya.
+
+= Updates
+> Kemas kini
+
+= Tell me about new versions
+> Beritahu saya tentang versi baharu
+
+= Asks GitHub for the latest version number, at most once a day. Nothing about your drives is sent, and nothing is installed.
+> Bertanya kepada GitHub tentang nombor versi terkini, paling banyak sekali sehari. Tiada maklumat tentang pemacu anda dihantar, dan tiada apa-apa dipasang.
+
+= Opens the download page in your browser
+> Membuka halaman muat turun dalam pelayar anda
+
+= {} is available
+> {} kini tersedia
+
+= Open this page in your browser:
+> Buka halaman ini dalam pelayar anda:
