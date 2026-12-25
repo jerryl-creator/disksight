@@ -66,6 +66,23 @@ impl Jobs {
         Handle(done)
     }
 
+    /// Labels of running jobs that must not be cut off by closing the
+    /// window: they write to a drive, leave test files behind, or took long
+    /// to get this far. Reading a folder or a drive's health just ends.
+    pub fn unfinished(&self) -> Vec<String> {
+        let list = self.list.lock().unwrap_or_else(PoisonError::into_inner);
+        list.iter()
+            .filter(|e| !e.done.load(Relaxed))
+            .filter(|e| match e.page {
+                "recover/report" => false,
+                // The automatic check of a file list.
+                "recover/files" => e.icon != "SHIELD_CHECK",
+                p => p == "partitions" || p.starts_with("tests/") || p.starts_with("recover/"),
+            })
+            .map(|e| (e.label)())
+            .collect()
+    }
+
     pub fn set_on_add(&self, f: impl Fn() + Send + Sync + 'static) {
         let _ = self.on_add.set(Box::new(f));
     }
@@ -102,5 +119,19 @@ mod tests {
         a.finish();
         drop(b);
         assert!(jobs.list().is_empty());
+    }
+
+    #[test]
+    fn closing_waits_for_jobs_that_write() {
+        let jobs = Jobs::default();
+        let _scan = jobs.add("x", "scan", "space", None);
+        let _check = jobs.add("SHIELD_CHECK", "check", "recover/files", None);
+        assert!(jobs.unfinished().is_empty());
+        let clone = jobs.add("COPY", "clone", "recover/clone", None);
+        let _repair = jobs.add("SHIELD_CHECK", "repair", "tests/surface", None);
+        let _table = jobs.add("x", "table", "partitions", None);
+        assert_eq!(jobs.unfinished(), ["clone", "repair", "table"]);
+        drop(clone);
+        assert_eq!(jobs.unfinished(), ["repair", "table"]);
     }
 }

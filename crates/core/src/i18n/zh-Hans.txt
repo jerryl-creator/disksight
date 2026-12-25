@@ -4495,3 +4495,48 @@
 
 = Open this page in your browser:
 > 请在浏览器中打开此页面：
+
+= {lost} record(s) of the file table could not be read: files described there are missing.
+> 文件表中有 {lost} 条记录无法读取：其中描述的文件未列出。
+
+= part of the FAT could not be read
+> FAT 的一部分无法读取
+
+= the drive was disconnected (at {})
+> 驱动器已断开连接（位于 {}）
+
+= the drive was disconnected: the search is not complete
+> 驱动器已断开连接：搜索未完成
+
+= none of its data could be read
+> 其数据全部无法读取
+
+= Stopped by an error: start again with the same file to resume
+> 因错误停止：使用同一文件重新开始即可继续
+
+= The drive was disconnected during the search: it is not complete.
+> 搜索期间驱动器已断开连接：结果不完整。
+
+= Writing the partition table
+> 正在写入分区表
+
+= Still running: {j}. Wait for it or stop it first.
+> 仍在运行：{j}。请等待其完成或先将其停止。
+
+= Still running
+> 仍在运行
+
+= Closing stops this first: test files are deleted and progress is saved. A partition change is finished, not cut off.
+> 关闭前会先停止：测试文件会被删除，进度会被保存。分区更改会执行完毕，不会中断。
+
+= This takes longer than usual: the drive may not be answering.
+> 耗时比平常长：驱动器可能没有响应。
+
+= Close without waiting
+> 不等待，直接关闭
+
+= Keep running
+> 继续运行
+
+= Stop and close
+> 停止并关闭

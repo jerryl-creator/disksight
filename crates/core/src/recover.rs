@@ -479,23 +479,18 @@ fn list_ntfs_timed(vol: &(impl Volume + ?Sized), mut progress: impl FnMut(u64, u
     let b = ntfs::parse_boot(&boot)?;
     let total_records = {
         // Estimate for progress: the MFT record count is in record 0.
-        let mut rec0 = vec![0u8; b.record];
-        vol.read_at(b.mft_lcn * b.cluster, &mut rec0)?;
-        if fixup(&mut rec0, b.sector) {
-            attributes(&rec0)
-                .find(|(ty, nonres, nl, _)| *ty == 0x80 && *nonres && *nl == 0)
-                .and_then(|(_, _, _, a)| u64_at(a, 0x30))
-                .map_or(0, |bytes| bytes / b.record as u64)
-        } else {
-            0
-        }
+        attributes(&ntfs::record0(vol, &b)?)
+            .find(|(ty, nonres, nl, _)| *ty == 0x80 && *nonres && *nl == 0)
+            .and_then(|(_, _, _, a)| u64_at(a, 0x30))
+            .map_or(0, |bytes| bytes / b.record as u64)
     };
     let mut recs: Vec<Rec> = Vec::new();
     let mut timing = ListTiming::default();
     vol.take();
     let t = std::time::Instant::now();
     let mut parse_ns = 0u64;
-    ntfs::walk_mft(vol, |n| progress(n, total_records), |recno, rec| {
+    let mut lost = 0u64;
+    ntfs::walk_mft(vol, Some(&mut lost), |n| progress(n, total_records), |recno, rec| {
         let p = std::time::Instant::now();
         timing.records += 1;
         parse_record(rec, recno, b.sector, &mut recs);
@@ -508,7 +503,14 @@ fn list_ntfs_timed(vol: &(impl Volume + ?Sized), mut progress: impl FnMut(u64, u
     let bitmap = ntfs_bitmap(vol, &b, &recs);
     timing.bitmap = t.elapsed();
     let t = std::time::Instant::now();
-    let note = bitmap.is_none().then(|| crate::t!("The volume bitmap could not be read, so it is unknown whether deleted files were overwritten.").to_string());
+    let mut notes: Vec<String> = Vec::new();
+    if lost > 0 {
+        notes.push(crate::tf!("{lost} record(s) of the file table could not be read: files described there are missing."));
+    }
+    if bitmap.is_none() {
+        notes.push(crate::t!("The volume bitmap could not be read, so it is unknown whether deleted files were overwritten.").into());
+    }
+    let note = (!notes.is_empty()).then(|| notes.join(" "));
     let listing = build_items(&b, &recs, bitmap, note);
     timing.build = t.elapsed();
     Ok((listing, timing))
@@ -528,11 +530,7 @@ fn read_records(vol: &(impl Volume + ?Sized), records: &[u64]) -> io::Result<(nt
     let mut boot = [0u8; 512];
     vol.read_at(0, &mut boot)?;
     let b = ntfs::parse_boot(&boot)?;
-    let mut rec0 = vec![0u8; b.record];
-    vol.read_at(b.mft_lcn * b.cluster, &mut rec0)?;
-    if !fixup(&mut rec0, b.sector) {
-        return Err(ntfs::bad(crate::t!("$MFT record is damaged")));
-    }
+    let rec0 = ntfs::record0(vol, &b)?;
     let data = attributes(&rec0)
         .find(|(ty, nonres, nl, _)| *ty == 0x80 && *nonres && *nl == 0)
         .map(|(_, _, _, a)| a.to_vec())
@@ -744,16 +742,20 @@ pub fn recover(
         for part in item.folder.split('/').filter(|p| !p.is_empty()) {
             dir.push(safe_name(part));
         }
+        let mut made = None;
         let r = (|| -> io::Result<bool> {
             std::fs::create_dir_all(&dir)?;
             let path = unique(dir.join(safe_name(&item.name)));
-            let f = std::fs::File::create(&path)?;
+            let f = std::fs::File::create_new(&path)?;
+            made = Some(path);
             let mut damaged = false;
             match &item.data {
                 Data::Resident(v) => crate::rawio::write_all_at(&f, &v[..v.len().min(item.size as usize)], 0)?,
                 Data::Missing => return Err(io::Error::other(crate::t!("its cluster list is incomplete"))),
                 Data::Runs(runs) => {
                     let mut pos = 0u64;
+                    // Clusters read, and not.
+                    let (mut good, mut lost) = (0u64, 0u64);
                     for run in runs {
                         if pos >= item.size {
                             break;
@@ -773,13 +775,18 @@ pub fn recover(
                             // Read whole clusters; keep only what belongs to the file.
                             let whole = (n as u64).div_ceil(c) * c;
                             let chunk = &mut buf[..whole as usize];
-                            if vol.read_at(src, chunk).is_err() {
+                            if vol.read_at(src, chunk).is_ok() {
+                                good += whole / c;
+                            } else {
                                 // Cluster by cluster, zeros where unreadable.
                                 for k in 0..whole / c {
                                     let part = &mut chunk[(k * c) as usize..((k + 1) * c) as usize];
                                     if vol.read_at(src + k * c, part).is_err() {
                                         part.fill(0);
                                         damaged = true;
+                                        lost += 1;
+                                    } else {
+                                        good += 1;
                                     }
                                 }
                             }
@@ -788,6 +795,13 @@ pub fn recover(
                         }
                         pos += run_bytes;
                     }
+                    // A drive that was unplugged, or a dead area: a file of
+                    // zeros is not a recovered one.
+                    if lost > 0 && good == 0 {
+                        return Err(io::Error::other(crate::t!("none of its data could be read")));
+                    }
+                    // The cluster list ended early: the rest is zeros.
+                    damaged |= pos < item.size;
                 }
             }
             f.set_len(item.size)?;
@@ -796,6 +810,13 @@ pub fn recover(
             }
             Ok(damaged || matches!(item.condition, Condition::Partial(_)))
         })();
+        // Stopped or failed halfway (a full disk): half a file would look
+        // like a recovered one.
+        if r.is_err()
+            && let Some(p) = &made
+        {
+            let _ = std::fs::remove_file(p);
+        }
         match r {
             Ok(damaged) => {
                 out.saved += 1;
@@ -984,6 +1005,9 @@ fn unlocked_volume(mount: Option<&str>) -> Option<String> {
 
 /// NTFS, FAT and exFAT volumes inside a disk image (or a partition image).
 pub fn sources_in_image(path: &Path) -> io::Result<Vec<Source>> {
+    if std::fs::metadata(path)?.is_dir() {
+        return Err(io::Error::other(crate::t!("not a regular file")));
+    }
     let file = crate::rawio::open_read(&path.to_string_lossy())?;
     let len = file.metadata()?.len();
     let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
@@ -1125,6 +1149,29 @@ mod tests {
         assert_eq!(l.items.len(), plain.items.len());
         assert!(t.records > 0 && t.mft_bytes >= t.records * 1024, "{t:?}");
         assert!(t.summary().starts_with("time: MFT read"));
+    }
+
+    #[test]
+    fn recovery_never_leaves_a_file_that_is_not_one() {
+        /// Unplugged after the list was read; or only told to stop.
+        struct Gone;
+        impl Volume for Gone {
+            fn read_at(&self, _: u64, _: &mut [u8]) -> io::Result<()> {
+                Err(io::Error::other("no such device"))
+            }
+        }
+        let vol = volume();
+        let l = list(vol.as_slice(), |_, _| true).unwrap();
+        let i = l.items.iter().position(|i| i.name == "half.mp4").unwrap();
+        let dest = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(format!("../../target/recover-gone-{}", std::process::id()));
+        let left = || std::fs::read_dir(&dest).unwrap().count();
+        let o = recover(&Gone, &l, &[i], &dest, |_| true).unwrap();
+        assert_eq!((o.saved, o.failed.len(), left()), (0, 1, 0), "{:?}", o.failed);
+        let o = recover(vol.as_slice(), &l, &[i], &dest, |_| false).unwrap();
+        assert_eq!((o.saved, left()), (0, 0));
+        let o = recover(vol.as_slice(), &l, &[i], &dest, |_| true).unwrap();
+        assert_eq!((o.saved, left()), (1, 1));
+        std::fs::remove_dir_all(&dest).unwrap();
     }
 
     #[test]

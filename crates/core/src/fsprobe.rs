@@ -93,13 +93,35 @@ const BTRFS_AT: u64 = 0x1_0000;
 /// Looks for a filesystem starting at byte `off` of `vol`.
 pub fn probe(vol: &(impl Volume + ?Sized), off: u64) -> Option<Probe> {
     let mut head = vec![0u8; HEAD];
-    vol.read_at(off, &mut head).ok()?;
+    read_head(vol, off, &mut head)?;
     if let Some(p) = probe_head(&head) {
         return Some(p);
     }
     let mut sb = vec![0u8; HEAD];
     vol.read_at(off + BTRFS_AT, &mut sb).ok()?;
     probe_btrfs(&sb)
+}
+
+/// Reads a header; when it can't be read whole, sector by sector with
+/// zeros for the bad ones, so one of those next to the boot sector doesn't
+/// hide the filesystem. `None` if nothing can be read.
+fn read_head(vol: &(impl Volume + ?Sized), off: u64, buf: &mut [u8]) -> Option<()> {
+    if vol.read_at(off, buf).is_ok() {
+        return Some(());
+    }
+    let mut any = false;
+    for (i, s) in buf.chunks_mut(512).enumerate() {
+        // Boot sector and the ext superblock both dead: nothing to find.
+        if i == 4 && !any {
+            return None;
+        }
+        if vol.read_at(off + i as u64 * 512, s).is_ok() {
+            any = true;
+        } else {
+            s.fill(0);
+        }
+    }
+    any.then_some(())
 }
 
 /// Recognises a filesystem from its first 4 KiB (everything but Btrfs).

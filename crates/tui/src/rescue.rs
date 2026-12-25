@@ -207,6 +207,11 @@ fn tool_key(t: Tool) -> &'static str {
 }
 
 impl Rescue {
+    /// A copy is being written (an image, recovered files).
+    pub fn writing(&self) -> bool {
+        self.img_job.as_ref().is_some_and(|j| !j.is_finished()) || self.rec_job.as_ref().is_some_and(|t| !t.is_finished())
+    }
+
     pub fn stop_all(&self) {
         if let Some(j) = &self.img_job {
             j.stop();

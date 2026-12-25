@@ -85,6 +85,8 @@ struct Fat {
     /// Highest valid cluster number.
     max: u32,
     table: Vec<u8>,
+    /// Parts of the FAT no copy could be read for (zeros in `table`).
+    holes: bool,
     /// FAT12/16: the fixed root directory (offset, bytes).
     root_fixed: Option<(u64, u64)>,
     root_cluster: u32,
@@ -116,14 +118,21 @@ impl Fat {
         let kind = if count < 4085 { 12 } else if count < 65_525 { 16 } else { 32 };
         let fat_bytes = (fatsz * bps).min(256 << 20);
         let mut table = vec![0u8; fat_bytes as usize];
-        vol.read_at(reserved * bps, &mut table)?;
-        let max = (count + 1).min(u32::MAX as u64 - 16) as u32;
+        let holes = read_fats(vol, reserved * bps, fatsz * bps, nfats, &mut table)?;
+        // A cluster without an entry in the FAT can't exist.
+        let entries = match kind {
+            12 => fat_bytes * 2 / 3,
+            16 => fat_bytes / 2,
+            _ => fat_bytes / 4,
+        };
+        let max = (count + 1).min(entries.saturating_sub(1)).min(u32::MAX as u64 - 16) as u32;
         Ok(Fat {
             kind,
             cluster: spc * bps,
             data: data_sector * bps,
             max,
             table,
+            holes,
             root_fixed: (kind != 32).then(|| ((reserved + nfats * fatsz) * bps, root_sectors * bps)),
             root_cluster: if kind == 32 { u32_at(&b, 44) } else { 0 },
         })
@@ -170,12 +179,34 @@ impl Fat {
         for &c in clusters {
             let mut buf = vec![0u8; self.cluster as usize];
             if vol.read_at(self.data + (c as u64 - 2) * self.cluster, &mut buf).is_err() {
-                break;
+                continue; // the folder's other clusters still have files
             }
             out.extend_from_slice(&buf);
         }
         out
     }
+}
+
+/// Reads the FAT at `at` into `table`. Where it can't be read, the same
+/// part of the other copies (`copies` of `len` bytes, one after another) is
+/// tried; what is in none of them stays zero, and the result is true. An
+/// error if nothing at all can be read.
+fn read_fats(vol: &(impl Volume + ?Sized), at: u64, len: u64, copies: u64, table: &mut [u8]) -> io::Result<bool> {
+    let Err(e) = vol.read_at(at, table) else { return Ok(false) };
+    let (mut holes, mut any) = (false, false);
+    let mut in_a_row = 0;
+    for (i, part) in table.chunks_mut(4096).enumerate() {
+        let off = at + i as u64 * 4096;
+        if in_a_row < 64 && (0..copies.min(4)).any(|k| vol.read_at(off + k * len, part).is_ok()) {
+            any = true;
+            in_a_row = 0;
+        } else {
+            part.fill(0);
+            holes = true;
+            in_a_row += 1;
+        }
+    }
+    if any { Ok(holes) } else { Err(e) }
 }
 
 /// Short-name checksum used by long-name entries.
@@ -306,7 +337,19 @@ pub(super) fn list_fat(vol: &(impl Volume + ?Sized)) -> io::Result<Listing> {
     let root = match fat.root_fixed {
         Some((off, len)) => {
             let mut b = vec![0u8; len.min(4 << 20) as usize];
-            vol.read_at(off, &mut b)?;
+            if let Err(e) = vol.read_at(off, &mut b) {
+                // Sector by sector, leaving out the unreadable ones.
+                let mut ok = Vec::new();
+                for (i, s) in b.chunks_mut(512).enumerate() {
+                    if vol.read_at(off + i as u64 * 512, s).is_ok() {
+                        ok.extend_from_slice(s);
+                    }
+                }
+                if ok.is_empty() {
+                    return Err(e);
+                }
+                b = ok;
+            }
             b
         }
         None => fat.read_clusters(vol, &fat.chain(fat.root_cluster, 1 << 16)),
@@ -329,6 +372,10 @@ pub(super) fn list_fat(vol: &(impl Volume + ?Sized)) -> io::Result<Listing> {
 /// Clusters in use according to the FAT (one bit per cluster from 2).
 pub(super) fn used_fat(vol: &(impl Volume + ?Sized)) -> io::Result<Used> {
     let fat = Fat::open(vol)?;
+    if fat.holes {
+        // Zeros mean "free": a copy must never skip what it can't tell.
+        return Err(bad(crate::t!("part of the FAT could not be read")));
+    }
     let mut bits = vec![0u8; (fat.max as usize).saturating_sub(1).div_ceil(8)];
     for c in 2..=fat.max {
         if fat.in_use(c) {
@@ -351,7 +398,7 @@ struct ExFat {
 
 impl ExFat {
     fn valid(&self, c: u32) -> bool {
-        c >= 2 && c - 2 < self.count
+        c >= 2 && c - 2 < self.count && c < u32::MAX
     }
     fn in_use(&self, c: u32) -> bool {
         let i = (c - 2) as usize;
@@ -379,10 +426,15 @@ impl ExFat {
     fn clusters(&self, start: u32, len: u64, contiguous: bool) -> Vec<u32> {
         let need = len.div_ceil(self.cluster).min(self.count as u64) as usize;
         if contiguous {
-            (start..).take(need).take_while(|&c| self.valid(c)).collect()
+            (start..u32::MAX).take(need).take_while(|&c| self.valid(c)).collect()
         } else {
             self.chain(start, need)
         }
+    }
+    /// A folder's clusters, leaving out unreadable ones: the others still
+    /// have files.
+    fn read_dir(&self, vol: &(impl Volume + ?Sized), clusters: &[u32]) -> Vec<u8> {
+        clusters.iter().take(((64u64 << 20).div_ceil(self.cluster)) as usize).flat_map(|c| self.read(vol, &[*c], usize::MAX)).collect()
     }
     fn read(&self, vol: &(impl Volume + ?Sized), clusters: &[u32], max: usize) -> Vec<u8> {
         let mut out = Vec::new();
@@ -415,10 +467,10 @@ fn open_exfat(vol: &(impl Volume + ?Sized)) -> io::Result<(ExFat, Vec<u8>)> {
     let count = u32_at(&b, 92);
     let fat_len = (u32_at(&b, 84) as u64 * sector).min((count as u64 + 2) * 4).min(256 << 20);
     let mut fat = vec![0u8; fat_len as usize];
-    vol.read_at(u32_at(&b, 80) as u64 * sector, &mut fat)?;
+    read_fats(vol, u32_at(&b, 80) as u64 * sector, 0, 1, &mut fat)?;
     let mut x = ExFat { cluster, heap: u32_at(&b, 88) as u64 * sector, count, fat, bitmap: Vec::new() };
     let root_clusters = x.chain(u32_at(&b, 96), 1 << 16);
-    let root = x.read(vol, &root_clusters, 64 << 20);
+    let root = x.read_dir(vol, &root_clusters);
     // Allocation bitmap (entry 0x81 in the root folder).
     if let Some(e) = root.as_chunks::<32>().0.iter().find(|e| e[0] == 0x81) {
         let len = u64_at(e, 24).min(count as u64 / 8 + 1);
@@ -510,7 +562,7 @@ fn exfat_dir(
             if deleted && cl.iter().any(|&c| x.in_use(c)) {
                 continue; // reused by something else
             }
-            let sub = x.read(vol, &cl, 64 << 20);
+            let sub = x.read_dir(vol, &cl);
             let path = if folder.is_empty() { name } else { format!("{folder}/{name}") };
             exfat_dir(vol, x, &sub, &path, depth + 1, deleted, items, seen);
             continue;

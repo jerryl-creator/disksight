@@ -4495,3 +4495,48 @@
 
 = Open this page in your browser:
 > Buka halaman ini dalam pelayar anda:
+
+= {lost} record(s) of the file table could not be read: files described there are missing.
+> {lost} rekod jadual fail tidak dapat dibaca: fail yang diterangkan di situ tiada dalam senarai.
+
+= part of the FAT could not be read
+> sebahagian FAT tidak dapat dibaca
+
+= the drive was disconnected (at {})
+> pemacu telah diputuskan (pada {})
+
+= the drive was disconnected: the search is not complete
+> pemacu telah diputuskan: carian tidak lengkap
+
+= none of its data could be read
+> tiada datanya yang dapat dibaca
+
+= Stopped by an error: start again with the same file to resume
+> Dihentikan oleh ralat: mula semula dengan fail yang sama untuk menyambung
+
+= The drive was disconnected during the search: it is not complete.
+> Pemacu telah diputuskan semasa carian: hasilnya tidak lengkap.
+
+= Writing the partition table
+> Menulis jadual partisyen
+
+= Still running: {j}. Wait for it or stop it first.
+> Masih berjalan: {j}. Tunggu sehingga selesai atau hentikannya dahulu.
+
+= Still running
+> Masih berjalan
+
+= Closing stops this first: test files are deleted and progress is saved. A partition change is finished, not cut off.
+> Menutup akan menghentikannya dahulu: fail ujian dipadam dan kemajuan disimpan. Perubahan partisyen disiapkan, tidak dipotong.
+
+= This takes longer than usual: the drive may not be answering.
+> Ini mengambil masa lebih lama daripada biasa: pemacu mungkin tidak bertindak balas.
+
+= Close without waiting
+> Tutup tanpa menunggu
+
+= Keep running
+> Teruskan
+
+= Stop and close
+> Henti dan tutup

@@ -286,6 +286,7 @@ async fn storage_map(app: State<'_, App>, name: String) -> Result<health::Map, S
 #[tauri::command]
 async fn restart_as_admin(handle: tauri::AppHandle, tab: String) -> Result<(), String> {
     use disksight_core::elevate;
+    use tauri::Manager;
     if !elevate::available() {
         return Err(i18n::tr_fmt("Needs administrator rights: {}", format!("Needs administrator rights: {}", elevate::manual_command(true))));
     }
@@ -293,6 +294,10 @@ async fn restart_as_admin(handle: tauri::AppHandle, tab: String) -> Result<(), S
     // elevated copy's command line.
     if tab.is_empty() || tab.len() > 40 || !tab.chars().all(|c| c.is_ascii_lowercase() || c == '/' || c == '-') {
         return Err(format!("bad page name: {tab}"));
+    }
+    // This window closes afterwards.
+    if let Some(j) = handle.state::<App>().jobs.unfinished().first() {
+        return Err(tf!("Still running: {j}. Wait for it or stop it first."));
     }
     let args = vec!["--tab".to_string(), tab];
     let r = tauri::async_runtime::spawn_blocking(move || -> Result<(), String> {
@@ -447,6 +452,8 @@ fn parts_write_plan(app: State<'_, App>) -> Result<parts::Plan, String> {
 #[tauri::command]
 async fn parts_write(app: State<'_, App>, disk: Option<String>, token: u64) -> Result<parts::Done, String> {
     let d = disk_opt(disk.as_deref());
+    // A job, so closing the window waits for it.
+    let _job = app.jobs.add("TREE_STRUCTURE", i18n::tr("Writing the partition table"), "partitions", None);
     app.parts.write(&app.jobs, d.as_ref(), token)
 }
 
@@ -463,6 +470,7 @@ fn parts_restore_plan(app: State<'_, App>, disk: Option<String>, file: String) -
 #[tauri::command]
 async fn parts_restore(app: State<'_, App>, disk: Option<String>, token: u64) -> Result<parts::Done, String> {
     let d = disk_opt(disk.as_deref());
+    let _job = app.jobs.add("TREE_STRUCTURE", i18n::tr("Writing the partition table"), "partitions", None);
     app.parts.restore(d.as_ref(), token)
 }
 
@@ -707,6 +715,41 @@ fn remap_status(app: State<'_, App>) -> Option<tests::RemapView> {
     app.tests.remap_status()
 }
 
+impl App {
+    /// Asks every job that can stop to stop. Writing a partition table or
+    /// growing a filesystem can't: those run to their end.
+    fn stop_all(&self) {
+        self.space.cancel();
+        self.tests.surface_stop();
+        self.tests.remap_stop();
+        self.tests.bench_stop();
+        self.tests.verify_stop();
+        self.recovery.img_stop();
+        self.recovery.lost_stop();
+        self.files.stop();
+        self.cloner.stop();
+    }
+}
+
+/// Closes the program once the running jobs have stopped cleanly (test
+/// files deleted, progress saved). `force` doesn't wait: for a drive that
+/// no longer answers.
+#[tauri::command]
+fn close_app(handle: tauri::AppHandle, app: State<'_, App>, force: bool) {
+    if force {
+        handle.exit(0);
+        return;
+    }
+    app.stop_all();
+    std::thread::spawn(move || {
+        use tauri::Manager;
+        while !handle.state::<App>().jobs.unfinished().is_empty() {
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+        handle.exit(0);
+    });
+}
+
 /// Home folder, for the Folders page's first scan.
 #[tauri::command]
 fn home() -> String {
@@ -737,8 +780,19 @@ fn main() {
             crash::started();
             Ok(())
         })
+        // Closing the window ends the program: with work running, ask first.
+        .on_window_event(|w, e| {
+            use tauri::{Emitter, Manager};
+            if let tauri::WindowEvent::CloseRequested { api, .. } = e {
+                let jobs = w.state::<App>().jobs.unfinished();
+                if !jobs.is_empty() {
+                    api.prevent_close();
+                    let _ = w.emit("close-asked", jobs);
+                }
+            }
+        })
         .invoke_handler(tauri::generate_handler![
-            info, translations, set_setting, update_start, update_found, update_open, drives, health, jobs, scan_start, scan_cancel, scan_status, folder, cleanup, find_files,
+            close_app, info, translations, set_setting, update_start, update_found, update_open, drives, health, jobs, scan_start, scan_cancel, scan_status, folder, cleanup, find_files,
             trash_plan, trash_apply, reveal, home, history, set_auto_check, identity, storage_map, restart_as_admin, elevate_available,
             test_volumes, surface_start, surface_stop, surface_status, bench_plan, bench_start, bench_stop, bench_status,
             verify_plan, verify_start, verify_stop, verify_status,

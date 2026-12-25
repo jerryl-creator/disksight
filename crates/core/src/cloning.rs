@@ -551,7 +551,7 @@ pub fn ext_used(vol: &(impl Volume + ?Sized), len: u64) -> Result<Vec<(u64, u64)
     };
     let first = u32_(0x14);
     let per_group = u32_(0x20);
-    if per_group == 0 || per_group > block * 8 || blocks == 0 || desc > 1024 {
+    if per_group == 0 || per_group > block * 8 || blocks <= first || desc > 1024 {
         return Err(crate::t!("damaged superblock").into());
     }
     if blocks.saturating_mul(block) > len {
@@ -767,12 +767,8 @@ impl Dest for DiskDest {
         self.disk.then(|| crate::partition::io::reload_disk(&self.f))
     }
     fn present(&self) -> bool {
-        present(&self.path)
+        crate::rawio::present(&self.path)
     }
-}
-
-fn present(path: &str) -> bool {
-    crate::rawio::open_read(path).is_ok()
 }
 
 /// Starts the copy on a background thread. Check `plan.ok()` first; the
@@ -1099,7 +1095,7 @@ fn copy(src: &(impl Volume + ?Sized), dst: &dyn Dest, job: &Job, written: &mut W
         error: e,
         state: crate::t!("The new drive has no partition table now, and part of its old contents is overwritten: nothing on it is usable. Start the copy again to finish it.").into(),
     };
-    let src_gone = || !present(&plan.source.path);
+    let src_gone = || !crate::rawio::present(&plan.source.path);
 
     // Passes 1 and 2 (whole blocks), pipelined.
     for pass in [2u8, 3] {

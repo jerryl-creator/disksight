@@ -300,6 +300,12 @@ pub fn uuid_be(b: &[u8]) -> Option<String> {
     Some(uuid::Uuid::from_bytes(b).hyphenated().to_string())
 }
 
+/// Whether the drive or image at `path` is still there: reads that fail
+/// because it was unplugged are not bad sectors.
+pub fn present(path: &str) -> bool {
+    open_read(path).is_ok()
+}
+
 /// Creates a new file (never replacing one) for write tests, bypassing
 /// the OS cache when the filesystem allows it. Returns whether the cache
 /// is bypassed; buffers must then be [`AlignedBuf`]s with lengths a

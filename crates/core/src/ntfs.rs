@@ -34,6 +34,8 @@ pub(crate) struct Boot {
     pub(crate) sector: usize,
     pub(crate) cluster: u64,
     pub(crate) mft_lcn: u64,
+    /// The copy of the first MFT records ($MFTMirr); 0 if implausible.
+    pub(crate) mirror_lcn: u64,
     pub(crate) record: usize,
 }
 
@@ -60,7 +62,26 @@ pub(crate) fn parse_boot(b: &[u8]) -> io::Result<Boot> {
     if !(256..=65536).contains(&record) || record % sector != 0 || mft_lcn == 0 || mft_lcn >= MAX_CLUSTERS {
         return Err(bad(crate::t!("unusual MFT record size")));
     }
-    Ok(Boot { sector, cluster, mft_lcn, record })
+    let mirror_lcn = u64_at(b, 0x38).filter(|&l| l < MAX_CLUSTERS).unwrap_or(0);
+    Ok(Boot { sector, cluster, mft_lcn, mirror_lcn, record })
+}
+
+/// MFT record 0, which says where the MFT itself lives: from the MFT, or
+/// from its mirror when that one is unreadable or damaged.
+pub(crate) fn record0(vol: &(impl Volume + ?Sized), b: &Boot) -> io::Result<Vec<u8>> {
+    let mut err = None;
+    for lcn in [b.mft_lcn, b.mirror_lcn] {
+        if lcn == 0 {
+            continue;
+        }
+        let mut rec = vec![0u8; b.record];
+        match vol.read_at(lcn * b.cluster, &mut rec) {
+            Ok(()) if fixup(&mut rec, b.sector) => return Ok(rec),
+            Ok(()) => {}
+            Err(e) => err = err.or(Some(e)),
+        }
+    }
+    Err(err.unwrap_or_else(|| bad(crate::t!("$MFT record is damaged"))))
 }
 
 /// Applies the update-sequence fixup that protects multi-sector records.
@@ -252,8 +273,12 @@ fn read_record(rec: &mut [u8], recno: u64, sector: usize, entries: &mut Vec<Entr
 /// Calls `f(record number, raw record)` for every MFT record, in order.
 /// Returns the boot geometry and the number of records. `progress` gets
 /// the records read so far; returning false from it cancels.
+/// Unreadable records are an error, unless `skipped` is given: then they
+/// are handed over as zeros and counted there (file recovery, where one bad
+/// sector must not hide every other file).
 pub(crate) fn walk_mft(
     vol: &(impl Volume + ?Sized),
+    mut skipped: Option<&mut u64>,
     mut progress: impl FnMut(u64) -> bool,
     mut f: impl FnMut(u64, &mut [u8]),
 ) -> io::Result<(Boot, u64)> {
@@ -262,11 +287,7 @@ pub(crate) fn walk_mft(
     let b = parse_boot(&boot)?;
 
     // Record 0 is $MFT itself; its $DATA runs say where the MFT lives.
-    let mut rec0 = vec![0u8; b.record];
-    vol.read_at(b.mft_lcn * b.cluster, &mut rec0)?;
-    if !fixup(&mut rec0, b.sector) {
-        return Err(bad(crate::t!("$MFT record is damaged")));
-    }
+    let rec0 = record0(vol, &b)?;
     let data = attributes(&rec0)
         .find(|(ty, nonres, name_len, _)| *ty == 0x80 && *nonres && *name_len == 0)
         .map(|(_, _, _, a)| a.to_vec())
@@ -274,7 +295,7 @@ pub(crate) fn walk_mft(
     let mft_bytes = u64_at(&data, 0x30).unwrap_or(0);
     let runs = data_runs(&data)?;
     let total = mft_bytes / b.record as u64;
-    if total < 16 || runs.is_empty() {
+    if !(16..=MAX_CLUSTERS).contains(&total) || runs.is_empty() {
         return Err(bad(crate::t!("MFT too small")));
     }
     let run_bytes = runs.iter().fold(0u64, |a, r| a.saturating_add(r.1 * b.cluster));
@@ -306,13 +327,24 @@ pub(crate) fn walk_mft(
         let spawn = |(off, n): (u64, usize), mut buf: Vec<u8>| {
             s.spawn(move || {
                 buf.resize(n, 0);
-                vol.read_at(off, &mut buf).map(|()| buf)
+                let r = vol.read_at(off, &mut buf);
+                (off, buf, r)
             })
         };
         let mut next = chunks.iter().copied();
         let mut pending: std::collections::VecDeque<_> = next.by_ref().take(READ_AHEAD).map(|c| spawn(c, Vec::new())).collect();
         while let Some(read) = pending.pop_front() {
-            let mut buf = read.join().map_err(|_| io::Error::other(crate::t!("MFT read thread failed")))??;
+            let (off, mut buf, r) = read.join().map_err(|_| io::Error::other(crate::t!("MFT read thread failed")))?;
+            if let Err(e) = r {
+                let Some(skipped) = skipped.as_deref_mut() else { return Err(e) };
+                let lost = reread(vol, off, &mut buf, b.record);
+                if lost * b.record as u64 == buf.len() as u64 && e.kind() == io::ErrorKind::UnexpectedEof {
+                    // Past the end of the volume or a cut-off image.
+                    *skipped += total - recno;
+                    break;
+                }
+                *skipped += lost;
+            }
             if !progress(recno) {
                 return Err(io::Error::new(io::ErrorKind::Interrupted, "cancelled"));
             }
@@ -330,6 +362,33 @@ pub(crate) fn walk_mft(
     Ok((b, total))
 }
 
+/// Reads a stretch that failed as a whole again in smaller pieces, down to
+/// one MFT record, leaving zeros where nothing can be read. Returns the
+/// number of records lost. Gives up on the rest after many failures in a
+/// row: a dead area takes seconds per read.
+fn reread(vol: &(impl Volume + ?Sized), off: u64, buf: &mut [u8], record: usize) -> u64 {
+    const PIECE: usize = 64 << 10;
+    let (mut lost, mut in_a_row) = (0u64, 0u32);
+    let piece = (PIECE / record).max(1) * record;
+    for (i, part) in buf.chunks_mut(piece).enumerate() {
+        let at = off + (i * piece) as u64;
+        if in_a_row < 64 && vol.read_at(at, part).is_ok() {
+            in_a_row = 0;
+            continue;
+        }
+        for (k, rec) in part.chunks_mut(record).enumerate() {
+            if in_a_row < 64 && vol.read_at(at + (k * record) as u64, rec).is_ok() {
+                in_a_row = 0;
+            } else {
+                rec.fill(0);
+                in_a_row += 1;
+                lost += 1;
+            }
+        }
+    }
+    lost
+}
+
 /// MFT reads: this many bytes each, this many in flight.
 const READ_CHUNK: usize = 4 << 20;
 const READ_AHEAD: usize = 4;
@@ -343,8 +402,11 @@ fn read_mft(vol: &(impl Volume + ?Sized), progress: &Progress) -> io::Result<Vec
     if let Ok(b) = parse_boot(&boot) {
         sector = b.sector;
     }
+    // A folder scan must be complete: when a part can't be read, the caller
+    // falls back to walking the folders.
     walk_mft(
         vol,
+        None,
         |n| {
             progress.files.store(n, Relaxed);
             !progress.cancelled()

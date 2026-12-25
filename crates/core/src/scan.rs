@@ -67,12 +67,13 @@ impl Node {
         };
         let mut cats = [0u64; Category::COUNT];
         for c in &children {
-            n.size += c.size;
+            // Sizes from a damaged file table can be anything.
+            n.size = n.size.saturating_add(c.size);
             n.files += c.files;
             n.partial |= c.partial;
             n.modified = n.modified.max(c.modified);
             for (a, b) in cats.iter_mut().zip(c.category_sizes()) {
-                *a += b;
+                *a = a.saturating_add(b);
             }
         }
         n.cats = Some(Box::new(cats));

@@ -8,6 +8,7 @@
   import Inspector from './components/Inspector.svelte';
   import JobTray from './components/JobTray.svelte';
   import Menu from './components/Menu.svelte';
+  import CloseDialog from './components/CloseDialog.svelte';
   import DriveOverview from './pages/DriveOverview.svelte';
   import AllDrives from './pages/AllDrives.svelte';
   import Space from './pages/Space.svelte';
@@ -66,6 +67,7 @@
     {#if inspector}<Inspector />{/if}
   </div>
   <Menu />
+  {#if app.closing}<CloseDialog />{/if}
 {/key}
 
 <style>

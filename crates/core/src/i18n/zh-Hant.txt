@@ -4495,3 +4495,48 @@
 
 = Open this page in your browser:
 > 請在瀏覽器中開啟此頁面：
+
+= {lost} record(s) of the file table could not be read: files described there are missing.
+> 檔案表中有 {lost} 筆記錄無法讀取：其中描述的檔案未列出。
+
+= part of the FAT could not be read
+> FAT 的一部分無法讀取
+
+= the drive was disconnected (at {})
+> 磁碟已中斷連線（位於 {}）
+
+= the drive was disconnected: the search is not complete
+> 磁碟已中斷連線：搜尋未完成
+
+= none of its data could be read
+> 其資料全部無法讀取
+
+= Stopped by an error: start again with the same file to resume
+> 因錯誤而停止：使用同一檔案重新開始即可繼續
+
+= The drive was disconnected during the search: it is not complete.
+> 搜尋期間磁碟已中斷連線：結果不完整。
+
+= Writing the partition table
+> 正在寫入磁碟分割表
+
+= Still running: {j}. Wait for it or stop it first.
+> 仍在執行：{j}。請等待完成或先將其停止。
+
+= Still running
+> 仍在執行
+
+= Closing stops this first: test files are deleted and progress is saved. A partition change is finished, not cut off.
+> 關閉前會先停止：測試檔案會被刪除，進度會被儲存。磁碟分割變更會執行完畢，不會中斷。
+
+= This takes longer than usual: the drive may not be answering.
+> 耗時比平常長：磁碟可能沒有回應。
+
+= Close without waiting
+> 不等待，直接關閉
+
+= Keep running
+> 繼續執行
+
+= Stop and close
+> 停止並關閉

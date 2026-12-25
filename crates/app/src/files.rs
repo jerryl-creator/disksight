@@ -284,6 +284,14 @@ impl Files {
                         !t.cancelled()
                     })
                 })
+                .map(|mut l| {
+                    // What was found is still worth showing, but not as complete.
+                    if !disksight_core::rawio::present(&s2.path) {
+                        let n = l.note.get_or_insert_with(String::new);
+                        *n = format!("{} {n}", i18n::tr("The drive was disconnected during the search: it is not complete."));
+                    }
+                    l
+                })
                 .map_err(|e| disksight_core::rawio::denied(e).to_string())
             })
         } else {

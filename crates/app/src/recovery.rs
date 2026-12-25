@@ -220,6 +220,8 @@ impl Recovery {
         let finished = job.is_finished();
         let (state, state_text) = if !finished {
             ("running", i18n::tr_any(job.phase()).to_string())
+        } else if job.error.lock().unwrap_or_else(PoisonError::into_inner).is_some() {
+            ("stopped", i18n::tr("Stopped by an error: start again with the same file to resume").to_string())
         } else if job.bad() == 0 && job.fraction() >= 1.0 {
             ("done", i18n::tr("Done: every sector copied").to_string())
         } else if job.cancel.load(Relaxed) {
@@ -234,8 +236,12 @@ impl Recovery {
         if finished {
             let dest = job.plan.dest.display().to_string();
             let mut done = self.done.lock().unwrap_or_else(PoisonError::into_inner);
-            if !done.iter().any(|e| e.lines.first().is_some_and(|l| l.contains(&dest))) {
-                done.push(Extra { title: i18n::tr("Disk imaging").into(), lines: vec![format!("{} → {dest}", job.plan.source.label), job.summary()] });
+            // One entry per image; a resumed run replaces the earlier one.
+            let first = format!("{} → {dest}", job.plan.source.label);
+            let lines = vec![first.clone(), job.summary()];
+            match done.iter_mut().find(|e| e.lines.first() == Some(&first)) {
+                Some(e) => e.lines = lines,
+                None => done.push(Extra { title: i18n::tr("Disk imaging").into(), lines }),
             }
         }
         Some(ImgView {

@@ -268,3 +268,127 @@ fn partition_table_and_lost_scan_survive_corruption() {
     }
     let _ = std::fs::remove_file(&path);
 }
+
+/// A volume with unreadable sectors.
+#[cfg(target_os = "linux")]
+struct BadSectors<'a> {
+    data: &'a [u8],
+    bad: Vec<u64>,
+}
+
+#[cfg(target_os = "linux")]
+impl Volume for BadSectors<'_> {
+    fn read_at(&self, off: u64, buf: &mut [u8]) -> std::io::Result<()> {
+        let end = off + buf.len() as u64;
+        if self.bad.iter().any(|&b| off < (b + 1) * 512 && b * 512 < end) {
+            return Err(std::io::Error::other("bad sector"));
+        }
+        self.data.read_at(off, buf)
+    }
+}
+
+/// Small volumes made by the real tools, each with 60 files; those whose
+/// tools are missing are left out.
+#[cfg(target_os = "linux")]
+fn real_volumes(dir: &std::path::Path) -> Vec<(&'static str, Vec<u8>)> {
+    use std::process::Command;
+    let src = dir.join("src");
+    std::fs::create_dir_all(&src).unwrap();
+    let files: Vec<PathBuf> = (0..60).map(|i| src.join(format!("file {i:02}.txt"))).collect();
+    for (i, f) in files.iter().enumerate() {
+        std::fs::write(f, format!("file {i} ").repeat(300)).unwrap();
+    }
+    let run = |c: &mut Command| c.output().is_ok_and(|o| o.status.success());
+    let mut out = Vec::new();
+    for (name, mb) in [("fat16", 16u64), ("fat32", 40), ("ext4", 72), ("ntfs", 16)] {
+        let p = dir.join(name);
+        std::fs::File::create(&p).unwrap().set_len(mb << 20).unwrap();
+        let made = match name {
+            "fat16" | "fat32" => {
+                run(Command::new("mkfs.fat").args(["-F", &name[3..], "-s", "1"]).arg(&p)) && run(Command::new("mcopy").arg("-i").arg(&p).args(&files).arg("::/"))
+            }
+            // Several block groups, so the descriptors have a backup.
+            "ext4" => run(Command::new("mkfs.ext4").args(["-q", "-F", "-b", "1024", "-d"]).arg(&src).arg(&p)),
+            _ => run(Command::new("mkntfs").args(["-F", "-Q"]).arg(&p)) && files.iter().all(|f| run(Command::new("ntfscp").arg("-f").arg(&p).arg(f).arg(f.file_name().unwrap()))),
+        };
+        if made {
+            out.push((name, std::fs::read(&p).unwrap()));
+        } else {
+            eprintln!("{name}: tools missing, skipped");
+        }
+    }
+    out
+}
+
+/// One bad sector anywhere costs at most the files described or stored
+/// there, never the whole list.
+#[test]
+#[cfg(target_os = "linux")]
+fn one_bad_sector_never_hides_every_file() {
+    let dir = img("bad-sectors");
+    let volumes = real_volumes(&dir);
+    std::thread::scope(|s| {
+        for (name, data) in &volumes {
+            s.spawn(move || {
+                // By size: with its folder unreadable, an ext4 file has no name.
+                let count = |bad: Vec<u64>| -> usize {
+                    recover::list(&BadSectors { data, bad }, |_, _| true).map_or(0, |l| l.items.iter().filter(|i| (2000..3000).contains(&i.size)).count())
+                };
+                assert_eq!(count(vec![]), 60, "{name}");
+                // Every sector that holds something, except the first ones: the
+                // boot sector or superblock says what the filesystem is.
+                let first = if *name == "ext4" { 4 } else { 1 };
+                for s in (first..data.len() as u64 / 512).filter(|s| data[(*s * 512) as usize..][..512].iter().any(|&b| b != 0)) {
+                    let n = count(vec![s]);
+                    assert!(n >= 40, "{name}: bad sector {s} leaves {n} of 60 files");
+                }
+            });
+        }
+    });
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Real filesystems with a few numbers overwritten: no reader panics,
+/// or runs for ever on a count that can't be true.
+#[test]
+#[cfg(target_os = "linux")]
+fn damaged_real_filesystems_are_survived() {
+    let dir = img("damaged");
+    let volumes = real_volumes(&dir);
+    let seed = rng().next();
+    std::thread::scope(|s| {
+        for (k, (name, data)) in volumes.into_iter().enumerate() {
+            s.spawn(move || {
+                let mut rng = Rng(seed ^ k as u64);
+                let mut vol = data.clone();
+                let live: Vec<usize> = live(&data[..8 << 20]);
+                for round in 0..150 {
+                    let mut hit = Vec::new();
+                    for _ in 0..1 + rng.below(6) {
+                        // A third in the first sectors: boot sector, superblock.
+                        let at = if rng.below(3) == 0 { rng.below(2048) } else { live[rng.below(live.len())] } & !3;
+                        let v = [0u32, 1, u32::MAX, u32::MAX - 1, 1 << 31, rng.next() as u32][rng.below(6)];
+                        vol[at..at + 4].copy_from_slice(&v.to_le_bytes());
+                        hit.push(at);
+                    }
+                    let t = std::time::Instant::now();
+                    if let Ok(l) = recover::list(vol.as_slice(), |_, _| true) {
+                        for i in 0..l.items.len().min(5) {
+                            let _ = recover::read_item(vol.as_slice(), &l, i, 1 << 16);
+                        }
+                    }
+                    let _ = recover::used_space(vol.as_slice());
+                    let _ = ntfs::scan_volume(vol.as_slice(), "X".into(), &Progress::default());
+                    if name == "ext4" {
+                        let _ = crate::cloning::ext_used(vol.as_slice(), vol.len() as u64);
+                    }
+                    assert!(t.elapsed().as_secs() < 20, "{name}, round {round}: took {:?}", t.elapsed());
+                    for at in hit {
+                        vol[at..at + 4].copy_from_slice(&data[at..at + 4]);
+                    }
+                }
+            });
+        }
+    });
+    let _ = std::fs::remove_dir_all(&dir);
+}

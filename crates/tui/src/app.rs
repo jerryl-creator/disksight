@@ -608,5 +608,16 @@ impl App {
         }
         self.rescue.borrow().stop_all();
         self.checks.stop_all();
+        // They delete their test files and save their progress first. Not
+        // forever: a dying drive may never answer.
+        let t0 = std::time::Instant::now();
+        let mut told = false;
+        while (self.checks.running() || self.rescue.borrow().writing()) && t0.elapsed().as_secs() < 30 {
+            if !told && t0.elapsed().as_millis() > 300 {
+                println!("Stopping and cleaning up…");
+                told = true;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
     }
 }

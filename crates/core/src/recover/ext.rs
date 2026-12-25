@@ -91,9 +91,19 @@ struct Ext {
 }
 
 impl Ext {
+    /// From the superblock, or one of its backups (at the start of block
+    /// group 1, for the usual block sizes) when that one is damaged.
     fn open(vol: &(impl Volume + ?Sized)) -> io::Result<Ext> {
+        let first = Ext::open_at(vol, 1024);
+        if first.is_ok() {
+            return first;
+        }
+        [8193u64 << 10, 16384 << 11, 32768 << 12].into_iter().find_map(|at| Ext::open_at(vol, at).ok()).map_or(first, Ok)
+    }
+
+    fn open_at(vol: &(impl Volume + ?Sized), sb_at: u64) -> io::Result<Ext> {
         let mut sb = [0u8; 1024];
-        vol.read_at(1024, &mut sb)?;
+        vol.read_at(sb_at, &mut sb)?;
         if le16(&sb, 0x38) != 0xEF53 {
             return Err(bad(crate::t!("not an ext filesystem")));
         }
@@ -130,6 +140,11 @@ impl Ext {
             return Err(bad(crate::t!("damaged superblock")));
         }
         let ngroups = (blocks - first).div_ceil(per_group);
+        // Always so on a sound filesystem; keeps a damaged count from
+        // sending the scan through millions of groups that don't exist.
+        if ngroups.checked_mul(ipg as u64) != Some(inodes as u64) {
+            return Err(bad(crate::t!("damaged superblock")));
+        }
         if ngroups * desc > 256 << 20 {
             return Err(bad(crate::t!("too many block groups")));
         }
@@ -158,8 +173,15 @@ impl Ext {
                 let g = i * per_block;
                 first + g * per_group + u64::from(has_super(g))
             };
-            vol.read_at(at * bs, &mut gdt[(i * bs) as usize..((i + 1) * bs) as usize])
-                .map_err(|e| io::Error::new(e.kind(), crate::tf!("group descriptors unreadable ({e})")))?;
+            let part = &mut gdt[(i * bs) as usize..((i + 1) * bs) as usize];
+            if let Err(e) = vol.read_at(at * bs, part) {
+                // The groups with a superblock backup have one of these too.
+                let backup = i < first_meta
+                    && [1u64, 3, 5, 7].iter().any(|g| *g < ngroups && vol.read_at((first + g * per_group + 1 + i) * bs, part).is_ok());
+                if !backup {
+                    return Err(io::Error::new(e.kind(), crate::tf!("group descriptors unreadable ({e})")));
+                }
+            }
         }
         let mut groups = Vec::with_capacity(ngroups as usize);
         for g in 0..ngroups {
@@ -215,7 +237,7 @@ impl Ext {
     fn read_inode(&self, vol: &(impl Volume + ?Sized), ino: u32) -> io::Result<Inode> {
         let g = ((ino - 1) / self.ipg) as usize;
         let i = ((ino - 1) % self.ipg) as u64;
-        let t = self.groups.get(g).ok_or_else(|| bad(crate::t!("damaged superblock")))?.inode_table;
+        let t = self.groups.get(g).map(|g| g.inode_table).filter(|t| *t < self.blocks).ok_or_else(|| bad(crate::t!("damaged superblock")))?;
         let mut b = vec![0u8; self.isize];
         vol.read_at(t * self.bs + i * self.isize as u64, &mut b)?;
         Ok(Inode::parse(&b))
@@ -225,7 +247,7 @@ impl Ext {
     fn itable_block(&self, b: u64) -> Option<u32> {
         let i = self.tables.partition_point(|t| t.0 <= b).checked_sub(1)?;
         let (start, len, g) = self.tables[i];
-        if b >= start + len {
+        if b - start >= len {
             return None;
         }
         let per = (self.bs / self.isize as u64) as u32;
@@ -352,7 +374,8 @@ impl Journal {
         if be32(&sb, 0) != JBD_MAGIC || !matches!(be32(&sb, 4), 3 | 4) || be32(&sb, 0xC) as u64 != bs {
             return Err(bad(crate::t!("the journal could not be read")));
         }
-        let maxlen = (be32(&sb, 0x10) as u64).min(jin.size / bs);
+        let mapped: u64 = j.map.iter().filter(|r| r.lcn.is_some()).map(|r| r.clusters).sum();
+        let maxlen = (be32(&sb, 0x10) as u64).min(jin.size / bs).min(mapped);
         let jfirst = be32(&sb, 0x14) as u64;
         if jfirst == 0 || jfirst >= maxlen {
             return Err(bad(crate::t!("the journal could not be read")));
@@ -577,7 +600,7 @@ fn block_map(ext: &Ext, vol: &(impl Volume + ?Sized), ino: &Inode, j: Option<&Jo
     };
     let mut pos = 0u64;
     for (logical, len, start) in ex {
-        if logical + len <= pos || pos >= end {
+        if logical + len <= pos || logical >= end || pos >= end {
             continue;
         }
         if logical > pos {
@@ -811,7 +834,8 @@ pub(super) fn list_ext(vol: &(impl Volume + ?Sized), mut progress: impl FnMut(u6
     let mut found: Vec<Found> = Vec::new();
     let mut buf = vec![0u8; READ_CHUNK as usize];
     for (g, gr) in ext.groups.iter().enumerate() {
-        let n = ext.used_inodes(gr) as u64;
+        // A damaged descriptor can point anywhere.
+        let n = if gr.inode_table < ext.blocks { ext.used_inodes(gr) as u64 } else { 0 };
         let mut i = 0u64;
         while i < n {
             if !progress(done, total) {
@@ -918,7 +942,7 @@ pub(super) fn list_ext(vol: &(impl Volume + ?Sized), mut progress: impl FnMut(u6
             && let Map::Runs(r) = &map
         {
             // The deletion zeroed the size: whole blocks.
-            size = r.iter().map(|r| r.clusters).sum::<u64>() * ext.bs;
+            size = r.iter().map(|r| r.clusters).sum::<u64>().saturating_mul(ext.bs);
         }
         let (data, condition) = match map {
             _ if size == 0 => (Data::Runs(Vec::new()), Condition::Empty),

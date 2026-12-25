@@ -268,6 +268,7 @@ pub fn start_with(plan: Plan, keep_files: bool, between: impl FnOnce(&Path) + Se
     });
     let v2 = v.clone();
     std::thread::spawn(move || {
+        let _awake = crate::keep_awake();
         let r = crate::task::guard(|| run(&v2, between));
         if let Err(e) = r {
             *v2.error.lock().unwrap() = Some(e.to_string());
@@ -317,6 +318,20 @@ fn file_path(folder: &Path, n: u64) -> PathBuf {
     folder.join(format!("{:04}.dsv", n + 1))
 }
 
+/// Writing ended early at `at`: the rest is marked and `at` returned; what
+/// was written still gets checked. A full disk (another program used the
+/// space) is no fault of the drive.
+fn write_stopped(v: &Verify, at: u64, e: &std::io::Error) -> u64 {
+    use std::io::ErrorKind::{QuotaExceeded, StorageFull};
+    if !matches!(e.kind(), StorageFull | QuotaExceeded) {
+        for x in v.map.iter().skip((at / MIB) as usize) {
+            x.store(Cell::WriteFailed as u8, Relaxed);
+        }
+    }
+    *v.error.lock().unwrap() = Some(crate::tf!("writing stopped at {}: {e}", human(at)));
+    at
+}
+
 fn run(v: &Verify, between: impl FnOnce(&Path)) -> std::io::Result<()> {
     let seed = crate::report::now_unix().wrapping_mul(0x2545_F491_4F6C_DD1D) | 1;
     std::fs::create_dir(&v.plan.folder)?;
@@ -338,7 +353,13 @@ fn run(v: &Verify, between: impl FnOnce(&Path)) -> std::io::Result<()> {
     'files: for n in 0..total.div_ceil(FILE) {
         let start = n * FILE;
         let len = FILE.min(total - start);
-        let (f, uncached) = create_uncached(&file_path(&v.plan.folder, n))?;
+        let (f, uncached) = match create_uncached(&file_path(&v.plan.folder, n)) {
+            Ok(x) => x,
+            Err(e) => {
+                stop_at = write_stopped(v, start, &e);
+                break 'files;
+            }
+        };
         if !uncached {
             v.uncached.store(false, Relaxed);
         }
@@ -352,16 +373,19 @@ fn run(v: &Verify, between: impl FnOnce(&Path)) -> std::io::Result<()> {
             pattern(&mut buf.bytes_mut()[..k], start + o, seed);
             if let Err(e) = write_all_at(&f, &buf.bytes()[..k], o) {
                 // Out of space or a write error: what was written still gets checked.
-                mark(start + o, total - (start + o), Cell::WriteFailed);
-                stop_at = start + o;
-                *v.error.lock().unwrap() = Some(crate::tf!("writing stopped at {}: {e}", human(start + o)));
+                stop_at = write_stopped(v, start + o, &e);
                 break 'files;
             }
             mark(start + o, k as u64, Cell::Written);
             o += k as u64;
             v.written.store(start + o, Relaxed);
         }
-        f.sync_all()?;
+        if let Err(e) = f.sync_all() {
+            // Some of this file never reached the drive: check it all the
+            // same, that shows how much. Its last part counts as failed.
+            stop_at = write_stopped(v, (start + len).saturating_sub(1) / MIB * MIB, &e);
+            break 'files;
+        }
         drop_cache(&f);
     }
     *v.write_speed.lock().unwrap() = Some(stop_at as f64 / t0.elapsed().as_secs_f64().max(1e-6));
@@ -493,6 +517,26 @@ mod tests {
         assert_eq!(r.fake_capacity, None);
         assert!(r.text.starts_with("PROBLEMS"));
         assert_eq!(v.cell(5), Cell::Corrupt);
+        std::fs::remove_dir_all(&d).unwrap();
+    }
+
+    /// A failed write is a problem with the drive; a full disk is not.
+    #[test]
+    fn a_failed_write_is_reported_and_a_full_disk_is_not_blamed() {
+        use std::io::{Error, ErrorKind};
+        let d = dir("stop");
+        for (e, blamed) in [(Error::from(ErrorKind::StorageFull), false), (Error::other("I/O error"), true)] {
+            let v = start(small_plan(&d, 16 * MIB), false);
+            wait(&v);
+            for x in v.map.iter().skip(4) {
+                x.store(Cell::Pending as u8, Relaxed);
+            }
+            assert_eq!(write_stopped(&v, 4 * MIB, &e), 4 * MIB);
+            let r = v.verdict();
+            assert_eq!(r.ok, 4 * MIB);
+            assert_eq!(r.write_failed > 0, blamed, "{}", r.text);
+            assert!(v.error.lock().unwrap().is_some());
+        }
         std::fs::remove_dir_all(&d).unwrap();
     }
 

@@ -82,6 +82,8 @@ export const api = {
   drives: () => invoke<Drive[]>('drives'),
   health: (name: string, force = false) => invoke<Health>('health', { name, force }),
   jobs: () => invoke<Job[]>('jobs'),
+  /** Stops running jobs, waits for them (unless `force`), then ends the program. */
+  closeApp: (force: boolean) => invoke<void>('close_app', { force }),
   updateStart: () => invoke<{ on: boolean; ask: boolean; newer: string | null }>('update_start'),
   updateFound: (tag: string) => invoke<string | null>('update_found', { tag }),
   updateOpen: () => invoke<void>('update_open'),

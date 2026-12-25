@@ -15,6 +15,12 @@ use std::io;
 
 const SECTOR: u64 = 512;
 const CHUNK: usize = 4 << 20;
+/// Piece size where a whole chunk can't be read: only the piece with the
+/// bad sector is skipped.
+const PIECE: usize = 64 << 10;
+/// Bad pieces in a row before the rest of the chunk is skipped (a dead area
+/// takes seconds per read).
+const MAX_BAD: u32 = 8;
 /// Bytes each format's start test may look at.
 const HEAD: usize = 32;
 
@@ -604,11 +610,13 @@ pub fn search_free(vol: &(impl Volume + ?Sized), total: u64, used: Option<&super
     let mut pos = 0u64;
     // Bytes up to here belong to a file already found: no headers inside.
     let mut skip_to = 0u64;
+    // Up to here in small pieces, after a failed read; bad ones in a row.
+    let (mut fine_to, mut bad_pieces) = (0u64, 0u32);
     while pos < total {
         if !progress(pos, items.len()) {
             break;
         }
-        let n = (CHUNK as u64).min(total - pos) as usize;
+        let n = (if pos < fine_to { PIECE } else { CHUNK } as u64).min(total - pos) as usize;
         let end = pos + n as u64;
         // Inside a file already found, or all in use by existing files:
         // nothing to look at, so not even read.
@@ -620,9 +628,15 @@ pub fn search_free(vol: &(impl Volume + ?Sized), total: u64, used: Option<&super
         let from = pos.max(start);
         let len = (end - from) as usize;
         if !cur.load(from, len) {
-            pos = end; // unreadable area: go on
+            if pos >= fine_to && len > PIECE {
+                (fine_to, bad_pieces) = (end, 0); // again, in pieces
+            } else {
+                bad_pieces += 1;
+                pos = if bad_pieces >= MAX_BAD { fine_to.max(end) } else { end };
+            }
             continue;
         }
+        bad_pieces = 0;
         let mut at = from;
         while at + HEAD as u64 <= end {
             if at >= skip_to && !used.is_some_and(|u| u.is_used(at)) {

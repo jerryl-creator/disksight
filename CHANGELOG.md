@@ -11,6 +11,43 @@ follow [Semantic Versioning](https://semver.org/).
   download page. The desktop app asks GitHub for the version number at
   most once a day; nothing is downloaded or installed. Settings has a
   switch to turn it off.
+- **Closing the window while something runs asks first.** "Stop and close"
+  stops it cleanly: test files are deleted, progress is saved, and a
+  partition change is finished rather than cut off. Before, closing the
+  window ended everything at once, even a clone or a partition write.
+  Restarting as administrator waits for running work too, and the
+  terminal app cleans up before it quits.
+
+### Changed
+- Image disk reads and writes at the same time (about 10% faster in a test
+  on one SSD).
+- The computer no longer goes to sleep during a surface scan, imaging, a
+  lost partition search or fill & verify.
+
+### Fixed
+- **Image disk could make an incomplete image and call it complete.** With
+  the image deleted but its `.map` file left behind, a new image trusted
+  the old map and skipped those parts. The map is now also saved only
+  after the data it lists has reached the disk.
+- **One bad sector could hide every file.** Recover files gave up when a
+  single sector of the NTFS file table, a FAT or the ext4 group
+  descriptors could not be read. Now only what was stored there is
+  missing; backup copies are used where the filesystem has them. A search
+  by content skips 64 KiB around a bad sector instead of 4 MiB.
+- **An unplugged drive is no longer taken for a broken one.** The surface
+  scan listed the rest of the drive as bad sectors, imaging marked it
+  unreadable for good, and recovering files saved files full of zeros.
+  They now stop and say the drive was disconnected.
+- **Fill & verify** said "no errors so far" when the drive failed to store
+  the data. It now checks what was written and reports the failure. A
+  disk that another program filled up is not blamed on the drive.
+- Recovering files no longer leaves half a file behind when it is stopped
+  or the disk is full.
+- Damaged filesystems could crash the file list, the used-space map and
+  the folder scan, or keep them busy for half a minute.
+- Imaging that ended with an error said "Done, with unreadable areas".
+- Recover files refuses a folder given as an image file.
+- On Linux the speed test's file is gone even if the program is killed.
 
 ## [0.11.0] - 2026-12-24
 

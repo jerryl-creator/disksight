@@ -83,6 +83,8 @@ class AppState {
   inspect = $state<Inspect | null>(null);
   /** Whether the inspector pane is shown. */
   inspectorOpen = $state(true);
+  /** Jobs still running when the window was asked to close. */
+  closing = $state<string[] | null>(null);
   /** Bumped when the translations change, so text re-renders. */
   langGen = $state(0);
 
@@ -130,6 +132,7 @@ class AppState {
     // Not in screenshots.
     if (!this.info.demo) update.start();
     await listen('job-added', () => this.pollJobs());
+    await listen<string[]>('close-asked', (e) => (this.closing = e.payload));
     this.pollJobs();
   }
 

@@ -331,7 +331,7 @@ fn walks_a_large_fragmented_mft_in_order() {
     let records = 20_000; // ~20 MiB: several reads in flight
     let vol = big_mft(records);
     let mut seen = 0u64;
-    let (_, total) = walk_mft(vol.as_slice(), |_| true, |recno, rec| {
+    let (_, total) = walk_mft(vol.as_slice(), None, |_| true, |recno, rec| {
         assert_eq!(recno, seen, "records in order");
         if recno > 0 {
             assert_eq!(u64_at(rec, 0x20), Some(recno), "record {recno} is its own");
@@ -356,7 +356,17 @@ fn a_failed_read_late_in_the_mft_is_reported() {
     let vol = big_mft(20_000);
     let bad = (vol.len() - 70 * CLUSTER) as u64; // inside the last fragment
     let mut seen = 0u64;
-    let err = walk_mft(&Bad(&vol, bad), |_| true, |_, _| seen += 1).unwrap_err();
+    let err = walk_mft(&Bad(&vol, bad), None, |_| true, |_, _| seen += 1).unwrap_err();
     assert_eq!(err.to_string(), "bad sector");
     assert!(seen > 0 && seen < 20_000, "records before the bad read were handed over: {seen}");
+
+    // File recovery loses only the record on the bad spot.
+    let (mut seen, mut zeros, mut lost) = (0u64, 0u64, 0u64);
+    walk_mft(&Bad(&vol, bad), Some(&mut lost), |_| true, |_, r| {
+        seen += 1;
+        zeros += u64::from(r.iter().all(|&b| b == 0));
+    })
+    .unwrap();
+    assert_eq!((seen, lost), (20_000, 1));
+    assert_eq!(zeros, 1);
 }

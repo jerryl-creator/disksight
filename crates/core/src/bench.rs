@@ -206,6 +206,10 @@ fn run(b: &Bench) -> std::io::Result<()> {
     b.total.store(2 * size + 3 * rnd_budget * MIB, Relaxed);
     let (f, uncached) = create_uncached(&b.plan.file)?;
     let _cleanup = Cleanup(b.plan.file.clone());
+    // Off the folder at once, still usable through `f`: its space comes
+    // back even if the program is killed. (Windows can't; see Cleanup.)
+    #[cfg(unix)]
+    let _ = std::fs::remove_file(&b.plan.file);
     b.uncached.store(uncached, Relaxed);
     let mut buf = AlignedBuf::new(SEQ, 4096);
     crate::rawio::pattern(buf.bytes_mut(), 0, seed());

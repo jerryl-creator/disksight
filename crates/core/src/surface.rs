@@ -148,7 +148,8 @@ pub fn start(disk: &Disk) -> Arc<Scan> {
     let s = scan.clone();
     let path = disk.path.clone();
     std::thread::spawn(move || {
-        if let Err(e) = crate::task::guard(|| run(&path, &s)) {
+        let _awake = crate::keep_awake();
+        if let Err(e) = crate::task::guard(|| run(&open_raw(&path)?, &path, &s)) {
             *s.error.lock().unwrap() = Some(if e.kind() == io::ErrorKind::PermissionDenied {
                 format!("{e} ({})", crate::elevate_hint())
             } else {
@@ -161,8 +162,7 @@ pub fn start(disk: &Disk) -> Arc<Scan> {
     scan
 }
 
-fn run(path: &str, s: &Scan) -> io::Result<()> {
-    let f = open_raw(path)?;
+fn run(f: &File, path: &str, s: &Scan) -> io::Result<()> {
     let mut buf = AlignedBuf::new(CHUNK as usize, 4096);
     for i in 0..s.map.len() {
         if s.cancel.load(Relaxed) {
@@ -171,10 +171,19 @@ fn run(path: &str, s: &Scan) -> io::Result<()> {
         let off = i as u64 * CHUNK;
         let len = CHUNK.min(s.total - off) as usize;
         let t = Instant::now();
-        let cell = match read_at(path, &f, &mut buf.bytes_mut()[..len], off) {
+        let cell = match read_at(path, f, &mut buf.bytes_mut()[..len], off) {
             Ok(()) => Cell::classify(t.elapsed()),
             Err(_) => {
-                locate_bad(path, &f, s, off, len, &mut buf);
+                // Unplugged is not unreadable: those sectors must not be
+                // listed as bad (Repair would offer to write to them).
+                let known = s.bad.lock().unwrap().len();
+                if crate::rawio::present(path) {
+                    locate_bad(path, f, s, off, len, &mut buf);
+                }
+                if !crate::rawio::present(path) {
+                    s.bad.lock().unwrap().truncate(known);
+                    return Err(io::Error::other(crate::tf!("the drive was disconnected (at {})", crate::units::human(off))));
+                }
                 Cell::Error
             }
         };
@@ -270,5 +279,31 @@ mod tests {
             assert!((0..3).all(|i| s.cell(i) != Cell::Unread));
         }
         std::fs::remove_file(p).unwrap();
+    }
+
+    #[test]
+    fn an_unplugged_drive_is_not_full_of_bad_sectors() {
+        let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../../target/disksight-unplug-{}", std::process::id()));
+        std::fs::write(&p, vec![7u8; CHUNK as usize]).unwrap();
+        let f = File::open(&p).unwrap();
+        std::fs::remove_file(&p).unwrap();
+        let s = Scan {
+            disk_name: "test".into(),
+            total: 3 * CHUNK,
+            sector: 512,
+            map: (0..3).map(|_| AtomicU8::new(0)).collect(),
+            done: AtomicU64::new(0),
+            counts: Default::default(),
+            bad: Mutex::new(Vec::new()),
+            cancel: AtomicBool::new(false),
+            finished: AtomicBool::new(false),
+            error: Mutex::new(None),
+            started: Instant::now(),
+            ended: Mutex::new(None),
+        };
+        let e = run(&f, &p.to_string_lossy(), &s).unwrap_err();
+        assert!(e.to_string().contains("disconnected"), "{e}");
+        assert!(s.bad.lock().unwrap().is_empty());
+        assert_eq!((s.count(Cell::Error), s.done.load(Relaxed)), (0, CHUNK));
     }
 }

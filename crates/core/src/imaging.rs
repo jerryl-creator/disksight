@@ -22,7 +22,7 @@ use std::fs::{File, OpenOptions};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering::Relaxed};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, mpsc};
 use std::time::{Duration, Instant};
 
 pub const BLOCK: u64 = 1 << 20;
@@ -452,12 +452,45 @@ impl Job {
     }
 }
 
+/// The progress to continue from. A map without its image (deleted, or cut
+/// short) says nothing about what is in the image now.
+fn starting_map(plan: &Plan) -> RangeMap {
+    let size = plan.source.size;
+    let Ok(have) = std::fs::metadata(&plan.dest).map(|m| m.len()) else { return RangeMap::new(size) };
+    let mut map = std::fs::read_to_string(&plan.map).ok().and_then(|t| RangeMap::parse(&t, size).ok()).unwrap_or_else(|| RangeMap::new(size));
+    if have < size {
+        map.set(have, size - have, St::NonTried);
+    }
+    map
+}
+
+/// Failed reads since the last good one: if the source turns out to be
+/// gone, they were not bad sectors and go back to what they were, so a
+/// resumed run reads them again.
+struct Fails(Vec<(u64, u64, St)>);
+
+impl Fails {
+    fn check(&mut self, job: &Job, at: u64, len: u64, was: St, limit: usize) -> io::Result<()> {
+        self.0.push((at, len, was));
+        if self.0.len() < limit {
+            return Ok(());
+        }
+        if crate::rawio::present(&job.plan.source.path) {
+            self.0.clear();
+            return Ok(());
+        }
+        let first = self.0[0].0;
+        let mut map = job.map.lock().unwrap();
+        for (a, l, st) in self.0.drain(..) {
+            map.set(a, l, st);
+        }
+        Err(io::Error::other(crate::tf!("{} was disconnected during the copy (at {}).", job.plan.source.label, human(first))))
+    }
+}
+
 /// Starts imaging on a background thread. Check `plan.ok()` first.
 pub fn start(plan: Plan) -> Arc<Job> {
-    let map = std::fs::read_to_string(&plan.map)
-        .ok()
-        .and_then(|t| RangeMap::parse(&t, plan.source.size).ok())
-        .unwrap_or_else(|| RangeMap::new(plan.source.size));
+    let map = starting_map(&plan);
     let start_bytes = map.bytes(St::Finished);
     let job = Arc::new(Job {
         plan,
@@ -474,17 +507,27 @@ pub fn start(plan: Plan) -> Arc<Job> {
     });
     let j = job.clone();
     std::thread::spawn(move || {
+        let _awake = crate::keep_awake();
         let r = crate::task::guard(|| open_source(&j.plan.source.path).and_then(|(src, align)| {
-            let out = OpenOptions::new().write(true).create(true).truncate(false).open(&j.plan.dest)?;
+            // Not a resume: the file must still not exist, as when planned.
+            let mut o = OpenOptions::new();
+            o.write(true);
+            if j.plan.resume.is_none() {
+                o.create_new(true);
+            }
+            let out = o.open(&j.plan.dest)?;
             if out.metadata()?.len() < j.plan.source.size {
                 out.set_len(j.plan.source.size)?; // sparse: bad areas stay holes
             }
-            run(&src, &out, &j, align)
+            let r = run(&src, &out, &j, align);
+            // The map must not claim data that is only in memory.
+            r.and(out.sync_all())
         }));
+        let failed = r.is_err();
         if let Err(e) = r {
             *j.error.lock().unwrap() = Some(crate::rawio::denied(e).to_string());
         }
-        j.save(if j.cancelled() { '?' } else { '+' });
+        j.save(if j.cancelled() || failed { '?' } else { '+' });
         *j.ended.lock().unwrap() = Some(Instant::now());
         j.finished.store(true, Relaxed);
     });
@@ -501,52 +544,50 @@ fn open_source(path: &str) -> io::Result<(File, bool)> {
 
 /// The copy itself, on any readable source (tests use a faulty one).
 pub fn run(src: &(impl Volume + ?Sized), out: &File, job: &Job, _aligned: bool) -> io::Result<()> {
-    let size = job.plan.source.size;
     let sector = job.plan.source.sector as u64;
-    let mut buf = AlignedBuf::new(BLOCK as usize, 4096);
     let mut last_save = Instant::now();
-    let mut save = |job: &Job, status: char| {
+    let mut save = |job: &Job, status: char| -> io::Result<()> {
         if last_save.elapsed() >= SAVE_EVERY {
+            out.sync_data()?;
             job.save(status);
             last_save = Instant::now();
         }
+        Ok(())
     };
+    let mut fails = Fails(Vec::new());
 
-    // Passes 1 and 2: copy not-tried areas in blocks.
+    // Passes 1 and 2: copy not-tried areas in blocks. A second thread
+    // writes, so the source and the destination work at the same time.
     for pass in [1u8, 2] {
         job.phase.store(pass, Relaxed);
-        let mut skip = BLOCK;
-        let mut pos = 0;
-        while let Some((at, len)) = next_area(job, pos, St::NonTried) {
-            if job.cancelled() {
-                return Ok(());
-            }
-            // Blocks aligned to BLOCK so passes line up.
-            let n = len.min(BLOCK - at % BLOCK).min(size - at);
-            job.pos.store(at, Relaxed);
-            let b = &mut buf.bytes_mut()[..n as usize];
-            match src.read_at(at, b) {
-                Ok(()) => {
-                    crate::rawio::write_all_at(out, b, at)?;
-                    job.map.lock().unwrap().set(at, n, St::Finished);
-                    skip = BLOCK;
-                    pos = at + n;
-                }
-                Err(_) => {
-                    job.read_errors.fetch_add(1, Relaxed);
-                    job.map.lock().unwrap().set(at, n, St::NonTrimmed);
-                    pos = at + n;
-                    if pass == 1 {
-                        // Jump ahead, further after each error in a row.
-                        pos = (pos + skip).min(size);
-                        skip = (skip * 2).min(MAX_SKIP);
+        let (tx, rx) = mpsc::sync_channel::<Option<(u64, u64, AlignedBuf)>>(AHEAD);
+        let (back, free) = mpsc::channel::<AlignedBuf>();
+        std::thread::scope(|s| -> io::Result<()> {
+            let save = &mut save;
+            let writer = s.spawn(move || -> io::Result<()> {
+                // `None`: a failed read, only a chance to save the map.
+                for m in rx {
+                    if let Some((at, n, b)) = m {
+                        crate::rawio::write_all_at(out, &b.bytes()[..n as usize], at)?;
+                        job.map.lock().unwrap().set(at, n, St::Finished);
+                        let _ = back.send(b);
                     }
+                    save(job, '?')?;
                 }
-            }
-            save(job, '?');
+                Ok(())
+            });
+            let read = read_blocks(src, job, pass, &mut fails, &tx, &free);
+            drop(tx); // ends the writer once it has written what it got
+            let wrote = writer.join().unwrap_or_else(|_| Err(io::Error::other(crate::t!("internal error (see log)"))));
+            wrote.and(read)
+        })?;
+        fails.0.clear();
+        if job.cancelled() {
+            return Ok(());
         }
     }
 
+    let mut buf = AlignedBuf::new(sector as usize, 4096);
     // Pass 3: scrape failed blocks one sector at a time.
     job.phase.store(3, Relaxed);
     let mut pos = 0;
@@ -558,10 +599,14 @@ pub fn run(src: &(impl Volume + ?Sized), out: &File, job: &Job, _aligned: bool) 
             let o = at + k * sector;
             let n = sector.min(at + len - o);
             job.pos.store(o, Relaxed);
-            read_one(src, out, job, &mut buf, o, n)?;
+            if read_one(src, out, job, &mut buf, o, n)? {
+                fails.0.clear();
+            } else {
+                fails.check(job, o, n, St::NonTrimmed, 64)?;
+            }
         }
         pos = at + len;
-        save(job, '/');
+        save(job, '/')?;
     }
 
     // Pass 4: retry unreadable sectors.
@@ -574,10 +619,67 @@ pub fn run(src: &(impl Volume + ?Sized), out: &File, job: &Job, _aligned: bool) 
                     return Ok(());
                 }
                 let o = at + k * sector;
-                read_one(src, out, job, &mut buf, o, sector.min(at + len - o))?;
+                let n = sector.min(at + len - o);
+                if read_one(src, out, job, &mut buf, o, n)? {
+                    fails.0.clear();
+                } else {
+                    fails.check(job, o, n, St::Bad, 64)?;
+                }
             }
             pos = at + len;
-            save(job, '-');
+            save(job, '-')?;
+        }
+    }
+    Ok(())
+}
+
+/// Blocks read ahead of the writer.
+const AHEAD: usize = 4;
+
+/// The reading half of passes 1 and 2: hands each block to the writer.
+fn read_blocks(
+    src: &(impl Volume + ?Sized),
+    job: &Job,
+    pass: u8,
+    fails: &mut Fails,
+    tx: &mpsc::SyncSender<Option<(u64, u64, AlignedBuf)>>,
+    free: &mpsc::Receiver<AlignedBuf>,
+) -> io::Result<()> {
+    let size = job.plan.source.size;
+    let mut skip = BLOCK;
+    let mut pos = 0;
+    // A buffer whose read failed, for the next block.
+    let mut spare = None;
+    while let Some((at, len)) = next_area(job, pos, St::NonTried) {
+        if job.cancelled() {
+            break;
+        }
+        // Blocks aligned to BLOCK so passes line up.
+        let n = len.min(BLOCK - at % BLOCK).min(size - at);
+        job.pos.store(at, Relaxed);
+        let mut b = spare.take().or_else(|| free.try_recv().ok()).unwrap_or_else(|| AlignedBuf::new(BLOCK as usize, 4096));
+        pos = at + n;
+        let sent = match src.read_at(at, &mut b.bytes_mut()[..n as usize]) {
+            Ok(()) => {
+                fails.0.clear();
+                skip = BLOCK;
+                tx.send(Some((at, n, b)))
+            }
+            Err(_) => {
+                spare = Some(b);
+                job.read_errors.fetch_add(1, Relaxed);
+                job.map.lock().unwrap().set(at, n, St::NonTrimmed);
+                fails.check(job, at, n, St::NonTried, 8)?;
+                if pass == 1 {
+                    // Jump ahead, further after each error in a row.
+                    pos = (pos + skip).min(size);
+                    skip = (skip * 2).min(MAX_SKIP);
+                }
+                tx.send(None)
+            }
+        };
+        if sent.is_err() {
+            break; // the writer failed; it says why
         }
     }
     Ok(())
@@ -588,19 +690,20 @@ fn next_area(job: &Job, pos: u64, st: St) -> Option<(u64, u64)> {
     job.map.lock().unwrap().next(pos, st)
 }
 
-fn read_one(src: &(impl Volume + ?Sized), out: &File, job: &Job, buf: &mut AlignedBuf, o: u64, n: u64) -> io::Result<()> {
+fn read_one(src: &(impl Volume + ?Sized), out: &File, job: &Job, buf: &mut AlignedBuf, o: u64, n: u64) -> io::Result<bool> {
     let b = &mut buf.bytes_mut()[..n as usize];
     match src.read_at(o, b) {
         Ok(()) => {
             crate::rawio::write_all_at(out, b, o)?;
             job.map.lock().unwrap().set(o, n, St::Finished);
+            Ok(true)
         }
         Err(_) => {
             job.read_errors.fetch_add(1, Relaxed);
             job.map.lock().unwrap().set(o, n, St::Bad);
+            Ok(false)
         }
     }
-    Ok(())
 }
 
 #[cfg(test)]
@@ -723,5 +826,83 @@ mod tests {
         assert_eq!(plan2.resume, Some(size - 3 * 512), "{:?}", plan2.problems);
         std::fs::remove_file(&dest).unwrap();
         std::fs::remove_file(map_path(&dest)).unwrap();
+    }
+
+    fn test_job(dest: &Path, source: &str, size: u64) -> Job {
+        let source = Source { path: source.into(), label: "test".into(), size, sector: 512, disk: None, mounted: vec![] };
+        let plan = Plan { source, dest: dest.into(), map: map_path(dest), resume: None, retries: 1, problems: vec![], warnings: vec![] };
+        Job {
+            map: Mutex::new(starting_map(&plan)),
+            plan,
+            phase: AtomicU8::new(0),
+            pos: AtomicU64::new(0),
+            read_errors: AtomicU64::new(0),
+            cancel: AtomicBool::new(false),
+            finished: AtomicBool::new(false),
+            error: Mutex::new(None),
+            started: Instant::now(),
+            ended: Mutex::new(None),
+            start_bytes: 0,
+        }
+    }
+
+    #[test]
+    fn a_map_left_without_its_image_is_not_trusted() {
+        let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(format!("../../target/imgmap-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let dest = dir.join("disk.img");
+        let size = 4 * BLOCK;
+        let mut m = RangeMap::new(size);
+        m.set(0, size, St::Finished);
+        std::fs::write(map_path(&dest), m.to_text(0, '+', 1)).unwrap();
+        let done = |d: &Path| test_job(d, "x", size).rescued();
+        assert_eq!(done(&dest), 0, "image deleted: start over");
+        std::fs::File::create(&dest).unwrap().set_len(BLOCK).unwrap();
+        assert_eq!(done(&dest), BLOCK, "image cut short: only what it holds");
+        std::fs::File::create(&dest).unwrap().set_len(size).unwrap();
+        assert_eq!(done(&dest), size);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// Unplugged after 3 blocks: an error, and nothing marked bad.
+    #[test]
+    fn an_unplugged_source_leaves_no_bad_sectors() {
+        struct Gone(u64);
+        impl Volume for Gone {
+            fn read_at(&self, off: u64, buf: &mut [u8]) -> io::Result<()> {
+                if off + buf.len() as u64 > self.0 {
+                    return Err(io::Error::other("no such device"));
+                }
+                buf.fill(1);
+                Ok(())
+            }
+        }
+        let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(format!("../../target/imggone-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let dest = dir.join("disk.img");
+        let size = 2000 * BLOCK;
+        let job = test_job(&dest, "/not/there", size);
+        let out = std::fs::File::create(&dest).unwrap();
+        out.set_len(size).unwrap();
+        let e = run(&Gone(3 * BLOCK), &out, &job, false).unwrap_err();
+        assert!(e.to_string().contains("disconnected"), "{e}");
+        assert_eq!((job.rescued(), job.bad()), (3 * BLOCK, 0));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// A write that fails (a full disk) ends the copy with its error, and
+    /// the map claims nothing that wasn't written.
+    #[test]
+    fn a_failed_write_ends_the_copy() {
+        let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(format!("../../target/imgfull-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let dest = dir.join("disk.img");
+        let size = 40 * BLOCK;
+        let job = test_job(&dest, "x", size);
+        std::fs::write(&dest, b"").unwrap();
+        let read_only = std::fs::File::open(&dest).unwrap();
+        assert!(run(vec![1u8; size as usize].as_slice(), &read_only, &job, false).is_err());
+        assert_eq!(job.rescued(), 0);
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

@@ -12,6 +12,7 @@ LOOP=$(udisksctl loop-setup --no-user-interaction -f "$IMG" | sed -n 's/.* as \(
 cleanup() { udisksctl unmount -b "$LOOP" >/dev/null 2>&1 || true; udisksctl loop-delete -b "$LOOP" >/dev/null 2>&1 || true; rm -rf "$WORK"; }
 trap cleanup EXIT
 MNT=$(udisksctl mount --no-user-interaction -b "$LOOP" | sed -n 's/^Mounted .* at \(.*\)$/\1/p')
+[ -n "$LOOP" ] && [ -n "$MNT" ] && [ -d "$MNT" ] || { echo "could not mount the test image (udisks needs a desktop session)"; exit 1; }
 echo "mounted $LOOP at $MNT"
 
 # Content: nested folders, many small files (grows the MFT), big files,

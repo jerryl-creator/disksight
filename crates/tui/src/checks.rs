@@ -86,7 +86,7 @@ impl Checks {
         out
     }
 
-    fn running(&self) -> bool {
+    pub fn running(&self) -> bool {
         self.bench.as_ref().is_some_and(|b| !b.is_finished()) || self.verify.as_ref().is_some_and(|v| !v.is_finished())
     }
 
