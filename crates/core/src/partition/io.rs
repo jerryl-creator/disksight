@@ -6,7 +6,7 @@
 //! written back only whole and sector-aligned. The same bytes are what a
 //! backup file stores, so a restore puts back exactly what was there.
 
-use super::{Entry, MIB, PartType, Style, Table, Target, WritePlan, usable_range};
+use super::{Entry, Lock, MIB, PartType, Style, Table, Target, WritePlan};
 use std::fs::{File, OpenOptions};
 use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
@@ -173,6 +173,7 @@ pub fn parse(w: &Window, sector: u64) -> Table {
             t.first_usable = gpt.header.first_usable_lba;
             t.last_usable = gpt.header.last_usable_lba;
             t.disk_id = gpt.header.disk_guid;
+            t.slots = gpt.header.number_of_partition_entries;
             for (i, p) in gpt.iter() {
                 if p.is_used() {
                     t.entries.push(Entry {
@@ -187,21 +188,25 @@ pub fn parse(w: &Window, sector: u64) -> Table {
                     });
                 }
             }
-            let (_, expect_last) = usable_range(Some(Style::Gpt), sector, total_sectors);
+            // Room for the backup header and its entries (usually 128, but a
+            // table may have been made with fewer).
+            let entries = (gpt.header.number_of_partition_entries as u64 * gpt.header.size_of_partition_entry as u64).div_ceil(sector);
+            let expect_last = total_sectors.saturating_sub(2 + entries);
             let backup_lba = if gpt.header.is_primary() { gpt.header.backup_lba } else { gpt.header.primary_lba };
             if backup_lba != total_sectors - 1 || t.last_usable > expect_last {
-                t.read_only = Some(
-                    crate::t!("the GPT does not end at the end of the disk (cloned to a different-size disk?)").into(),
-                );
+                t.lock(Lock::Resized, crate::t!("the GPT does not end at the end of the disk (cloned to a different-size disk?)").into());
             } else if !gpt.header.is_primary() {
-                t.read_only = Some(crate::t!("the primary GPT header is damaged (only the backup is readable)").into());
+                t.lock(Lock::PrimaryDamaged, crate::t!("the primary GPT header is damaged (only the backup is readable)").into());
             }
             return t;
         }
         Err(gptman::Error::InvalidSignature) => {}
         Err(e) if s0[450] == 0xEE || s0[466] == 0xEE => {
             let mut t = Table::blank(Some(Style::Gpt), sector, total_sectors);
-            t.read_only = Some(crate::tf!("GPT is unreadable: {e}"));
+            // Not a random ID: reading the disk again must give the same
+            // table, or replacing it is refused as "changed since".
+            t.disk_id = [0; 16];
+            t.lock(Lock::GptUnreadable, crate::tf!("GPT is unreadable: {e}"));
             return t;
         }
         Err(_) => {}
@@ -214,9 +219,7 @@ pub fn parse(w: &Window, sector: u64) -> Table {
 
     let mut t = Table::blank(None, sector, total_sectors);
     if s0.iter().any(|&b| b != 0) {
-        t.read_only = Some(
-            crate::t!("sector 0 holds data that is not a partition table (a filesystem written to the whole disk?)").into(),
-        );
+        t.lock(Lock::NotATable, crate::t!("sector 0 holds data that is not a partition table (a filesystem written to the whole disk?)").into());
     }
     t
 }
@@ -241,10 +244,10 @@ fn parse_mbr(s0: &[u8; 512], sector: u64, total: u64) -> Option<Table> {
             return None;
         }
         if id == 0xEE {
-            t.read_only = Some(crate::t!("protective MBR found but the GPT behind it is missing").into());
+            t.lock(Lock::GptMissing, crate::t!("protective MBR found but the GPT behind it is missing").into());
         }
         if EXTENDED.contains(&id) {
-            t.read_only = Some(crate::t!("has extended / logical partitions (editing those is not supported)").into());
+            t.lock(Lock::Extended, crate::t!("has extended / logical partitions (editing those is not supported)").into());
         }
         t.entries.push(Entry {
             number: n + 1,
@@ -310,7 +313,11 @@ pub fn render(w: &mut Window, before: &Table, after: &Table) -> io::Result<()> {
             } else {
                 gptman::GPT::read_from(w, ss).map_err(to_io)?
             };
-            for i in 1..=gpt.header.number_of_partition_entries {
+            let slots = gpt.header.number_of_partition_entries;
+            if after.entries.iter().any(|e| e.number == 0 || e.number > slots) {
+                return Err(io::Error::other(crate::t!("no free partition slots in this table")));
+            }
+            for i in 1..=slots {
                 gpt[i] = gptman::GPTPartitionEntry::empty();
             }
             for e in &after.entries {
@@ -447,7 +454,7 @@ pub fn read_backup(file: &Path) -> io::Result<Backup> {
     let bad = || io::Error::other(crate::t!("not a DiskSight partition-table backup (or damaged)"));
     let mut p = 0usize;
     let mut take = |n: usize| -> io::Result<&[u8]> {
-        let s = data.get(p..p + n).ok_or_else(bad)?;
+        let s = p.checked_add(n).and_then(|e| data.get(p..e)).ok_or_else(bad)?;
         p += n;
         Ok(s)
     };
@@ -467,9 +474,9 @@ pub fn read_backup(file: &Path) -> io::Result<Backup> {
         let len = u64_(take(8)?) as usize;
         regions.push((off, take(len)?.to_vec()));
     }
-    if regions.iter().map(|(o, _)| *o).collect::<Vec<_>>()
-        != Window::layout(total).iter().map(|(o, _)| *o).collect::<Vec<_>>()
-    {
+    // The sizes too: a table is only parsed from areas that are complete.
+    let whole = regions.iter().map(|(o, b)| (*o, b.len() as u64)).eq(Window::layout(total));
+    if !whole || !sector.is_power_of_two() || !(512..=65_536).contains(&sector) || total < 4 * sector {
         return Err(bad());
     }
     Ok(Backup {

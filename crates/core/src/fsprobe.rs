@@ -40,7 +40,7 @@ impl Fs {
             Fs::Xfs => "XFS",
             Fs::Btrfs => crate::t!("Btrfs"),
             Fs::F2fs => "F2FS",
-            Fs::Swap => crate::t!("Linux swap"),
+            Fs::Swap => "Linux swap",
             Fs::Luks => crate::t!("LUKS (encrypted)"),
             Fs::Lvm => crate::t!("LVM physical volume"),
             Fs::BitLocker => crate::t!("BitLocker (encrypted)"),
@@ -54,11 +54,11 @@ impl Fs {
     /// holds this filesystem.
     pub fn kind_label(self) -> &'static str {
         match self {
-            Fs::Ntfs | Fs::ExFat | Fs::BitLocker | Fs::Refs | Fs::Fat12 | Fs::Fat16 => crate::t!("Microsoft basic data"),
-            Fs::Fat32 => crate::t!("Microsoft basic data"),
+            Fs::Ntfs | Fs::ExFat | Fs::BitLocker | Fs::Refs | Fs::Fat12 | Fs::Fat16 => "Microsoft basic data",
+            Fs::Fat32 => "Microsoft basic data",
             Fs::Swap => crate::t!("Linux swap"),
-            Fs::Lvm => crate::t!("Linux LVM"),
-            _ => crate::t!("Linux filesystem"),
+            Fs::Lvm => "Linux LVM",
+            _ => "Linux filesystem",
         }
     }
 

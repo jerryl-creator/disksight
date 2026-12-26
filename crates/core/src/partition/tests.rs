@@ -254,3 +254,86 @@ fn reads_sfdisk_tables() {
         std::fs::remove_file(img).unwrap();
     }
 }
+
+/// A GPT whose header survived but whose contents are ruined can still be
+/// replaced: by a new table, or by a backup.
+#[test]
+fn an_unreadable_gpt_can_be_replaced() {
+    let img = scratch("ruined", 64 * MIB);
+    let mut ed = Editor::open(Target::image(&img).unwrap()).unwrap();
+    ed.push(Op::NewTable(Style::Gpt)).unwrap();
+    let free = ed.current.free()[0];
+    ed.push(ed.current.create_op(free, "20M", kind("Linux filesystem"), "data").unwrap()).unwrap();
+    io::apply(&ed.plan()).unwrap();
+    let good = std::fs::read(&img).unwrap();
+    // Both entry arrays damaged: the headers no longer match them.
+    let mut bad = good.clone();
+    bad[2 * 512] ^= 0xFF;
+    let end = bad.len();
+    bad[end - 33 * 512] ^= 0xFF;
+    std::fs::write(&img, &good).unwrap();
+    let mut ed = Editor::open(Target::image(&img).unwrap()).unwrap();
+    ed.push(Op::Rename { number: 1, name: "x".into() }).unwrap();
+    let backup = io::apply(&ed.plan()).unwrap().backup; // holds `good`
+    std::fs::write(&img, &bad).unwrap();
+    let t = Target::image(&img).unwrap();
+    let table = io::read_table(&t).unwrap();
+    assert!(table.read_only.is_some());
+    let plan = io::restore_plan(&backup, &t).unwrap();
+    io::restore(&plan).unwrap();
+    assert_eq!(std::fs::read(&img).unwrap(), good);
+    std::fs::write(&img, &bad).unwrap();
+    let mut ed = Editor::open(t).unwrap();
+    ed.push(Op::NewTable(Style::Gpt)).unwrap();
+    io::apply(&ed.plan()).unwrap();
+    std::fs::remove_file(img).unwrap();
+}
+
+/// A GPT made with fewer than 128 slots: a full one is refused, not a crash.
+#[test]
+fn a_small_gpt_runs_out_of_slots() {
+    let img = scratch("slots", 64 * MIB);
+    let mut f = std::fs::OpenOptions::new().read(true).write(true).open(&img).unwrap();
+    gptman::GPT::write_protective_mbr_into(&mut f, 512).unwrap();
+    let mut h = gptman::GPTHeader::new_from(&mut f, 512, [7; 16]).unwrap();
+    h.number_of_partition_entries = 4;
+    let parts: Vec<_> = (0..4).map(|_| gptman::GPTPartitionEntry::empty()).collect();
+    h.update_from(&mut f, 512).unwrap();
+    h.partition_entry_array_crc32 = h.generate_partition_entry_array_crc32(&parts);
+    h.crc32_checksum = h.generate_crc32_checksum();
+    h.write_into(&mut f, 512, &parts).unwrap();
+    drop(f);
+    let mut ed = Editor::open(Target::image(&img).unwrap()).unwrap();
+    assert!(ed.current.read_only.is_none(), "{:?}", ed.current.read_only);
+    for _ in 0..4 {
+        let free = ed.current.free()[0];
+        ed.push(ed.current.create_op(free, "2M", kind("Linux filesystem"), "").unwrap()).unwrap();
+    }
+    let free = ed.current.free()[0];
+    let op = ed.current.create_op(free, "2M", kind("Linux filesystem"), "").unwrap();
+    assert!(ed.push(op).is_err());
+    io::apply(&ed.plan()).unwrap();
+    std::fs::remove_file(img).unwrap();
+}
+
+/// A damaged backup file is refused, whatever byte is wrong.
+#[test]
+fn damaged_backups_never_crash() {
+    let img = scratch("bakfuzz", 8 * MIB);
+    let mut ed = Editor::open(Target::image(&img).unwrap()).unwrap();
+    ed.push(Op::NewTable(Style::Gpt)).unwrap();
+    let r = io::apply(&ed.plan()).unwrap();
+    let good = std::fs::read(&r.backup).unwrap();
+    let t = Target::image(&img).unwrap();
+    let f = img.with_extension("ptbak");
+    for at in 8..(good.len().min(200)) {
+        for v in [0u8, 0xFF] {
+            let mut b = good.clone();
+            b[at] = v;
+            std::fs::write(&f, &b).unwrap();
+            let _ = io::restore_plan(&f, &t);
+        }
+    }
+    std::fs::remove_file(f).unwrap();
+    std::fs::remove_file(img).unwrap();
+}

@@ -1388,8 +1388,8 @@
 = MBR partitions cannot have names
 > MBR 分割區不能有名稱
 
-= no free partition slots (MBR allows 4)
-> 沒有空閒的分割區槽（MBR 最多 4 個）
+= no free partition slots in this table
+> 此分割表沒有空閒的分割區槽
 
 = {} is not available on {}
 > {} 在 {} 上不可用
@@ -4540,3 +4540,6 @@
 
 = Stop and close
 > 停止並關閉
+
+= DiskSight is running as administrator: this goes to the administrator's (root's) trash, not to yours. To have it in your own trash, start DiskSight normally.
+> DiskSight 正以管理員身分執行：這些內容會進入管理員（root）的資源回收筒，而不是你的資源回收筒。若要放進自己的資源回收筒，請以一般方式啟動 DiskSight。

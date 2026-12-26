@@ -1388,8 +1388,8 @@
 = MBR partitions cannot have names
 > petak MBR tidak boleh mempunyai nama
 
-= no free partition slots (MBR allows 4)
-> tiada slot petak kosong (MBR membenarkan 4)
+= no free partition slots in this table
+> tiada slot petak kosong dalam jadual ini
 
 = {} is not available on {}
 > {} tidak tersedia pada {}
@@ -4540,3 +4540,6 @@
 
 = Stop and close
 > Henti dan tutup
+
+= DiskSight is running as administrator: this goes to the administrator's (root's) trash, not to yours. To have it in your own trash, start DiskSight normally.
+> DiskSight sedang berjalan sebagai pentadbir: ini masuk ke tong sampah pentadbir (root), bukan tong sampah anda. Untuk menyimpannya dalam tong sampah anda sendiri, mulakan DiskSight seperti biasa.

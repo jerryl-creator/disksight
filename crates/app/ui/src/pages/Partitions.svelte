@@ -132,7 +132,7 @@
   }
 
   function form(kind: Form['kind'], row: PartRow) {
-    dlg = { d: 'form', f: { kind, row, size: kind === 'new' || kind === 'grow' ? 'max' : '', name: kind === 'rename' ? row.name : '', typeIdx: 0, error: null } };
+    dlg = { d: 'form', f: { kind, row, size: kind === 'new' || kind === 'grow' ? 'max' : '', name: kind === 'rename' ? row.name : '', typeIdx: kind === 'type' ? Math.max(0, v?.kinds.indexOf(row.type_label) ?? 0) : 0, error: null } };
   }
 
   async function submit(f: Form) {

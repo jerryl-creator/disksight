@@ -4,6 +4,20 @@ import { spaceApi, type Folder, type ScanStatus, type Suggestion, type TrashPlan
 
 export type View = 'treemap' | 'list' | 'files';
 
+/** Where the folder at `path` is after the items at `removed` are gone:
+ *  the ones after a removed item move up. If it is gone itself, the folder
+ *  that held it. */
+export function pathAfter(path: number[], removed: number[][]): number[] {
+  const out = [...path];
+  for (const r of removed) {
+    const k = r.length - 1;
+    if (r.slice(0, k).some((x, i) => x !== path[i]) || path.length <= k) continue;
+    if (r[k] === path[k]) return pathAfter(path.slice(0, k), removed);
+    if (r[k] < path[k]) out[k]--;
+  }
+  return out;
+}
+
 class SpaceState {
   status = $state<ScanStatus | null>(null);
   folder = $state<Folder | null>(null);
@@ -130,6 +144,8 @@ class SpaceState {
     const ok = c.plans.filter((p) => !p.problems.length).map((p) => p.path);
     try {
       c.result = await spaceApi.trashApply(c.generation, ok);
+      const gone = new Set(c.result.filter((l) => l.startsWith('✓ ')).map((l) => l.slice(2)));
+      this.path = pathAfter(this.path, c.plans.filter((p) => gone.has(p.full)).map((p) => p.path));
     } catch (e) {
       c.result = [`✗ ${e}`];
     }

@@ -157,6 +157,8 @@ export interface TrashPlan {
   size: number;
   files: number;
   problems: string[];
+  /** Which trash it goes to, when that isn't the user's own. */
+  note: string | null;
 }
 
 const scanOrder = inOrder();
@@ -579,10 +581,11 @@ export interface CloneJob {
   after: string[];
 }
 
+const cloneOrder = inOrder();
 export const cloneApi = {
   sources: () => invoke<DiskOption[]>('clone_sources'),
   dests: (src: CloneSrc) => invoke<[string, DiskOption[]]>('clone_dests', { src }),
-  plan: (src: CloneSrc, dest: string, grow: boolean) => invoke<ClonePlan>('clone_plan', { src, dest, grow }),
+  plan: (src: CloneSrc, dest: string, grow: boolean) => cloneOrder(() => invoke<ClonePlan>('clone_plan', { src, dest, grow })),
   start: (token: number, typed: string) => invoke<void>('clone_start', { token, typed }),
   stop: () => invoke<void>('clone_stop'),
   reset: () => invoke<void>('clone_reset'),

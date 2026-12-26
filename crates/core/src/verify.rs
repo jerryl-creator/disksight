@@ -167,9 +167,18 @@ pub struct Verify {
     started: Instant,
 }
 
+/// How a test ended, whatever language its text is in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Level {
+    Passed,
+    Stopped,
+    Failed,
+}
+
 /// What the test concluded.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Verdict {
+    pub level: Level,
     pub ok: u64,
     pub corrupt: u64,
     pub unreadable: u64,
@@ -223,23 +232,23 @@ impl Verify {
             i > 0 && rest >= 16 && bad_after * 10 >= rest * 9
         });
         let (ok, corrupt, unreadable, wf) = (count[Cell::Ok as usize], count[Cell::Corrupt as usize], count[Cell::Unreadable as usize], count[Cell::WriteFailed as usize]);
-        let text = if let Some(i) = fake {
-            crate::tf!("FAKE OR FAILING DRIVE: data is only correct for the first {}. Everything written after that was lost or wrong. The drive is probably much smaller than it claims; do not store anything on it beyond that.",
+        let (level, text) = if let Some(i) = fake {
+            (Level::Failed, crate::tf!("FAKE OR FAILING DRIVE: data is only correct for the first {}. Everything written after that was lost or wrong. The drive is probably much smaller than it claims; do not store anything on it beyond that.",
                 human(i as u64 * MIB)
-            )
+            ))
         } else if corrupt + unreadable + wf > 0 {
-            crate::tf!("PROBLEMS FOUND: {} verified, {} came back wrong, {} could not be read, {} could not be written. Back up anything on this drive and stop using it.",
+            (Level::Failed, crate::tf!("PROBLEMS FOUND: {} verified, {} came back wrong, {} could not be read, {} could not be written. Back up anything on this drive and stop using it.",
                 human(ok),
                 human(corrupt),
                 human(unreadable),
                 human(wf)
-            )
+            ))
         } else if self.cancelled() || ok < self.plan.bytes {
-            crate::tf!("Stopped: {} verified, no errors so far.", human(ok))
+            (Level::Stopped, crate::tf!("Stopped: {} verified, no errors so far.", human(ok)))
         } else {
-            crate::tf!("PASSED: all {} written and read back without a single wrong byte.", human(ok))
+            (Level::Passed, crate::tf!("PASSED: all {} written and read back without a single wrong byte.", human(ok)))
         };
-        Verdict { ok, corrupt, unreadable, write_failed: wf, fake_capacity: fake.map(|i| i as u64 * MIB), text }
+        Verdict { level, ok, corrupt, unreadable, write_failed: wf, fake_capacity: fake.map(|i| i as u64 * MIB), text }
     }
 }
 

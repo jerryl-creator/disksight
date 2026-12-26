@@ -6,6 +6,36 @@ follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+- **In Chinese and Malay, some things did not work as in English.**
+  Restoring a lost partition failed with an internal error, a passed
+  Fill & verify was shown in red as failed, every partition with a
+  standard type got a "Type says … but it holds …" warning in the storage
+  map, drives with extended partitions or without a table could not be
+  cloned, and drives without SMART data asked for administrator rights.
+- **A badly damaged GPT could not be replaced.** Writing a new table or
+  restoring a backup was refused with "the partition table on disk changed
+  since it was read".
+- A GPT made with fewer than 128 slots was called damaged. Adding more
+  partitions than it has room for is now refused.
+- One damaged byte in a drive's health history no longer erases all its
+  earlier readings.
+- A damaged partition-table backup is refused instead of crashing.
+- Move to trash refuses the folders your home folder is in, and your own
+  home folder also while running as administrator. As administrator it now
+  says that files go to the administrator's trash, not yours.
+- Recover files: after a new search, the grid could show pictures from the
+  one before; clicking two files quickly could show the first one's
+  picture under the second one's name.
+- Space: moving something to the trash from Clean up could leave you in a
+  different folder than the one you were looking at.
+- Partitions: "Change type" starts on the partition's current type.
+- Clone: switching options quickly could show the plan for the old choice.
+- Terminal app: a failed partition write that was to grow a filesystem
+  closed without saying so. Going up a folder and pressing `d` during the
+  scan could name a file in the wrong folder. Opening an image no longer
+  drops queued partition changes.
+
 ## [0.12.0] - 2026-12-25
 
 ### Added

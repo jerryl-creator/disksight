@@ -159,6 +159,9 @@ impl Parts {
         }
         let n = self.rows().len();
         let style = self.ed().and_then(|e| e.current.style);
+        if self.pending() && matches!(k.code, KeyCode::Char('o' | 'O' | 'R')) {
+            return Some("Pending changes: write them (w) or clear them (c) first".into());
+        }
         match k.code {
             KeyCode::Up | KeyCode::Char('k') => self.row = self.row.saturating_sub(1),
             KeyCode::Down | KeyCode::Char('j') => self.row = (self.row + 1).min(n.saturating_sub(1)),
@@ -327,9 +330,11 @@ impl Parts {
                         },
                         Err(e) => Dialog::Info { title: "Not written".into(), text: format!("✗ {e}"), bad: true },
                     });
+                    // Only looked at, not taken: a failed write must stay on screen.
                     if !plan.grow.is_empty()
-                        && let Some(Dialog::Info { text, bad: false, .. }) = self.dialog.take()
+                        && let Some(Dialog::Info { text, bad: false, .. }) = &self.dialog
                     {
+                        let text = text.clone();
                         let task = Task::spawn(move |t| Ok(pt::fsgrow::run_all(&plan, &mut |n| t.set_note(n))));
                         self.dialog = Some(Dialog::Growing { task, text });
                     }
@@ -442,5 +447,51 @@ impl Parts {
         let desc = op.describe(t);
         self.push(op)?;
         Ok(format!("Queued: {desc} (not written yet)"))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::{Seek, SeekFrom, Write};
+
+    fn press(p: &mut Parts, c: char) -> Option<String> {
+        p.key(KeyEvent::from(KeyCode::Char(c)), None)
+    }
+
+    /// A write that fails while a filesystem was to be grown says so.
+    #[test]
+    fn a_failed_write_stays_on_screen() {
+        const MIB: u64 = 1 << 20;
+        let img = std::env::temp_dir().join(format!("disksight-tui-write-{}.img", std::process::id()));
+        // SAFETY: the only test here that writes backups.
+        unsafe { std::env::set_var("DISKSIGHT_BACKUP_DIR", img.with_extension("backups")) };
+        let mut f = std::fs::File::create(&img).unwrap();
+        f.set_len(64 * MIB).unwrap();
+        // The start of a 20 MiB ext4 filesystem in the first partition.
+        f.seek(SeekFrom::Start(MIB + 1024)).unwrap();
+        let mut sb = [0u8; 1024];
+        sb[4..8].copy_from_slice(&5120u32.to_le_bytes());
+        sb[0x18] = 2;
+        sb[0x38..0x3A].copy_from_slice(&0xEF53u16.to_le_bytes());
+        f.write_all(&sb).unwrap();
+        let mut p = Parts { image: Some(img.clone()), ..Parts::default() };
+        p.load(None);
+        p.push(Op::NewTable(Style::Gpt)).unwrap();
+        let t = &p.ed().unwrap().current;
+        let op = t.create_op(t.free()[0], "20M", pt::KINDS[0], "").unwrap();
+        p.push(op).unwrap();
+        ptio::apply(&p.ed().unwrap().plan()).unwrap();
+        p.load(None);
+        p.push(p.ed().unwrap().current.grow_op(1, "40M").unwrap()).unwrap();
+        assert!(press(&mut p, 'o').is_some_and(|m| m.contains("Pending")), "queued changes are not dropped");
+        press(&mut p, 'w');
+        assert!(matches!(&p.dialog, Some(Dialog::Write(plan)) if !plan.grow.is_empty()));
+        // The image changes under it: refused.
+        f.set_len(65 * MIB).unwrap();
+        press(&mut p, 'y');
+        assert!(matches!(&p.dialog, Some(Dialog::Info { bad: true, .. })), "the error is shown");
+        std::fs::remove_file(&img).unwrap();
+        let _ = std::fs::remove_dir_all(img.with_extension("backups"));
     }
 }

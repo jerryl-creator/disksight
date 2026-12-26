@@ -368,7 +368,7 @@ pub fn read(disk: &Disk, health: Option<&Health>) -> Identity {
         }
     }
     if let Some(f) = &id.firmware
-        && !basics.facts.iter().any(|(k, _)| k == "Firmware")
+        && !basics.facts.iter().any(|(k, _)| k == crate::t!("Firmware"))
     {
         basics.add(crate::t!("Firmware"), f.clone());
     }

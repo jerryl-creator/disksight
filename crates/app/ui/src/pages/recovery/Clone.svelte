@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { poller, changed } from '../../lib/poll';
+  import { poller, changed, latest } from '../../lib/poll';
   // Clone: which drive, onto which drive, check the plan and type the new
   // drive's name. Rust plans again before writing and refuses if anything
   // changed since the plan shown here.
@@ -86,17 +86,24 @@
       else err = String(e);
     }
   }
-  async function makePlan() {
+  const planLatest = latest();
+  function makePlan() {
     if (!src || !dest) return;
     planning = true;
     plan = null;
     err = null;
-    try {
-      plan = await cloneApi.plan(src, dest, grow);
-    } catch (e) {
-      err = String(e);
-    }
-    planning = false;
+    // Only the newest plan counts: its options are the ones shown.
+    planLatest(
+      cloneApi.plan(src, dest, grow),
+      (p) => {
+        plan = p;
+        planning = false;
+      },
+      (e) => {
+        err = String(e);
+        planning = false;
+      },
+    );
   }
   function pickDest(name: string) {
     dest = name;
@@ -105,6 +112,7 @@
   }
   function back() {
     err = null;
+    planLatest(Promise.resolve(null), () => (planning = false));
     if (step === 3) {
       dest = null;
       plan = null;

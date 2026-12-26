@@ -92,6 +92,14 @@
     };
   }
 
+  // Core's answers for drives that have no SMART data to give: not a
+  // problem, and administrator rights would not help.
+  const NO_SMART = [
+    'This is a virtual disk: it has no SMART data. That is normal in a virtual machine.',
+    'This USB drive does not pass SMART data through. DiskSight tried standard ATA pass-through and the JMicron, ASMedia and Realtek NVMe bridges. Most flash drives and some enclosures pass nothing: that is normal, not a fault.',
+  ];
+  const noSmart = (e: string) => NO_SMART.some((m) => e.includes(m) || e.includes(t(m)));
+
   const levelIcon = (l: string) => (l === 'good' ? 'SHIELD_CHECK' : l === 'warning' ? 'WARNING' : 'X_CIRCLE');
   const shownInTiles = (k: string) => (k === t('Temperature') && hh?.temperature_c != null) || (k === t('Power-on hours') && hh?.power_on_hours != null);
   const alignColor = (a: string) => (a === 'misaligned' ? RED : a === 'physical' ? YELLOW : 'var(--weak)');
@@ -101,7 +109,7 @@
   {#if !h}
     <div class="empty"><span class="spin"></span>{t('Reading health…')}</div>
   {:else if typeof h === 'string'}
-    {@const normal = h.includes('normal')}
+    {@const normal = noSmart(h)}
     <Callout color={normal ? 'var(--accent)' : YELLOW} icon={normal ? 'INFO' : 'LOCK_SIMPLE'} title={normal ? t('No SMART data from this drive') : t('SMART data not available')} body={h}>
       {#if !normal}<AdminButton />{/if}
     </Callout>

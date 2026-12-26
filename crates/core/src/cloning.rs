@@ -31,7 +31,7 @@ use crate::drives::Disk;
 use crate::fsprobe::{self, Fs};
 use crate::imaging::{BLOCK, RangeMap, St};
 use crate::partition::io::{Window, parse, render, same};
-use crate::partition::{MIB, PartType, Style, Table, guid_bytes, usable_range};
+use crate::partition::{Lock, MIB, PartType, Style, Table, guid_bytes, usable_range};
 use crate::rawio::{AlignedBuf, Slice, Volume};
 use crate::smart::Status;
 use crate::units::human;
@@ -225,8 +225,7 @@ pub fn plan_from(src: &(impl Volume + ?Sized), source: &Side, dest: &Side, grow:
         warnings: vec![],
         after: vec![],
     };
-    checks(&mut p, health);
-    if p.problems.iter().any(|x| x.starts_with("same")) {
+    if !checks(&mut p, health) {
         return p;
     }
     if let Err(e) = layout(&mut p, src, grow) {
@@ -235,17 +234,19 @@ pub fn plan_from(src: &(impl Volume + ?Sized), source: &Side, dest: &Side, grow:
     p
 }
 
-fn checks(p: &mut Plan, health: Health) {
+/// Adds what speaks against the copy. False when both sides are the same
+/// drive, so there is nothing more to look at.
+fn checks(p: &mut Plan, health: Health) -> bool {
     let (s, d) = (&p.source, &p.dest);
     if s.path == d.path {
         p.problems.push(crate::t!("same drive: pick a different drive to copy onto").into());
-        return;
+        return false;
     }
     if let (Some(sd), Some(dd)) = (&s.disk, &d.disk)
         && sd.name == dd.name
     {
         p.problems.push(crate::t!("same drive: pick a different drive to copy onto").into());
-        return;
+        return false;
     }
     if s.sector != d.sector {
         p.problems.push(crate::tf!("the drives use different sector sizes ({} and {} bytes): partitions would land in the wrong place. A copy between them needs a file-by-file backup instead.",
@@ -316,6 +317,7 @@ fn checks(p: &mut Plan, health: Health) {
     if (s.disk.is_some() || d.disk.is_some()) && crate::is_elevated() == Some(false) {
         p.problems.push(crate::tf!("reading and writing whole drives needs admin rights ({})", crate::elevate_hint()));
     }
+    true
 }
 
 /// Reads the source's table and decides what to copy.
@@ -326,13 +328,10 @@ fn layout(p: &mut Plan, src: &(impl Volume + ?Sized), grow: bool) -> Result<(), 
     }
     let w = read_window(src, p.source.size).map_err(|e| crate::tf!("the start of {} can't be read: {e}", p.source.name()))?;
     let t = parse(&w, ss);
-    if let Some(why) = &t.read_only {
-        let resized = why.contains("does not end at the end of the disk");
-        let extended = why.contains("extended");
-        let whole_fs = t.style.is_none() && why.contains("not a partition table");
-        if !(resized || extended || whole_fs) {
-            return Err(crate::tf!("the source's partition table can't be used ({why}). Use Image disk to copy it sector by sector instead."));
-        }
+    if let Some(why) = &t.read_only
+        && !matches!(t.lock, Some(Lock::Resized | Lock::Extended | Lock::NotATable))
+    {
+        return Err(crate::tf!("the source's partition table can't be used ({why}). Use Image disk to copy it sector by sector instead."));
     }
     let mut parts: Vec<(u32, u64, u64, Option<u8>)> = t.entries.iter().map(|e| (e.number, e.start * ss, e.sectors() * ss, mbr_id(&e.ptype))).collect();
     parts.sort_by_key(|x| x.1);
@@ -349,11 +348,16 @@ fn layout(p: &mut Plan, src: &(impl Volume + ?Sized), grow: bool) -> Result<(), 
     // Does it fit? Partitions keep their place, so the last one's end
     // counts, not the source's size.
     let need_end = parts.iter().map(|x| x.1 + x.2).max().unwrap_or(p.head);
-    let mut dt = Table { total_sectors: dst_total, read_only: None, ..t.clone() };
+    let mut dt = Table { total_sectors: dst_total, read_only: None, lock: None, ..t.clone() };
     if let Some(style) = t.style {
         let (first, last) = usable_range(Some(style), ss, dst_total);
         dt.first_usable = first;
         dt.last_usable = last;
+        // A table made with fewer slots can have partitions where the new
+        // drive's full-size table goes.
+        if t.entries.iter().any(|e| e.start < first) {
+            return Err(crate::tf!("the source's partition table can't be used ({why}). Use Image disk to copy it sector by sector instead.", why = crate::t!("the partition lies outside the usable area of the disk")));
+        }
         let max_end = t.entries.iter().map(|e| e.end).max().unwrap_or(0);
         if dst_total == 0 || max_end > last {
             return Err(crate::tf!("{} is too small: the partitions reach {}, and it has room up to {}. Shrinking partitions isn't supported yet.",

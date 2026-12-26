@@ -323,9 +323,9 @@ fn ptype_for(f: &Found, style: Style, first: bool) -> PartType {
             // A small FAT partition at the start of a GPT disk is almost
             // always the EFI System Partition.
             if first && matches!(fs, Some(Fs::Fat32 | Fs::Fat16 | Fs::Fat12)) && f.size <= 1 << 30 {
-                return gpt_kind(crate::t!("EFI System"));
+                return gpt_kind("EFI System");
             }
-            gpt_kind(fs.map_or(crate::t!("Linux filesystem"), Fs::kind_label))
+            gpt_kind(fs.map_or("Linux filesystem", Fs::kind_label))
         }
         Style::Mbr => PartType::Mbr(match fs {
             Some(Fs::Ntfs | Fs::ExFat | Fs::BitLocker | Fs::Refs) => 0x07,

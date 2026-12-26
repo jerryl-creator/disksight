@@ -113,6 +113,8 @@ pub struct TrashPlan {
     size: u64,
     files: u64,
     problems: Vec<String>,
+    /// Which trash it goes to, when that isn't the user's own.
+    note: Option<&'static str>,
 }
 
 fn tiles(node: &Node, limit: usize, nested: usize) -> Vec<Tile> {
@@ -303,7 +305,7 @@ impl Space {
                 let n = t.at(idx)?;
                 let full = scan::path_of(&g.root, t, idx);
                 let p = trash::plan(&full, n.size, n.files);
-                Some(TrashPlan { path: idx.clone(), full: full.display().to_string(), size: p.size, files: p.files, problems: p.problems })
+                Some(TrashPlan { path: idx.clone(), full: full.display().to_string(), size: p.size, files: p.files, problems: p.problems, note: trash::note() })
             })
             .collect()
     }

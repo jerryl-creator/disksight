@@ -248,7 +248,11 @@ impl Checks {
                     }
                     if v.is_finished() {
                         let verdict = v.verdict();
-                        let c = if verdict.text.starts_with("PASSED") { Color::Green } else if verdict.text.starts_with("Stopped") { Color::Yellow } else { Color::Red };
+                        let c = match verdict.level {
+                            verify::Level::Passed => Color::Green,
+                            verify::Level::Stopped => Color::Yellow,
+                            verify::Level::Failed => Color::Red,
+                        };
                         out.push(Line::from(verdict.text).fg(c).bold());
                     }
                 }

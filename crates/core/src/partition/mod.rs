@@ -143,6 +143,23 @@ impl Entry {
     }
 }
 
+/// Why a table can be shown but not edited, for code to decide on
+/// ([`Table::read_only`] is the same as text, in the user's language).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Lock {
+    /// The GPT does not end at the end of the disk.
+    Resized,
+    /// Only the backup GPT is readable.
+    PrimaryDamaged,
+    GptUnreadable,
+    /// A protective MBR without its GPT.
+    GptMissing,
+    /// Extended / logical MBR partitions.
+    Extended,
+    /// Sector 0 holds something that is no partition table.
+    NotATable,
+}
+
 /// A gap of unallocated space, in sectors (1 MiB aligned).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Free {
@@ -169,6 +186,9 @@ pub struct Table {
     pub disk_id: [u8; 16],
     /// Set when the table can be shown but not edited.
     pub read_only: Option<String>,
+    pub lock: Option<Lock>,
+    /// How many partitions the table has room for.
+    pub slots: u32,
 }
 
 impl Table {
@@ -190,7 +210,18 @@ impl Table {
             entries: Vec::new(),
             disk_id,
             read_only: None,
+            lock: None,
+            slots: match style {
+                Some(Style::Mbr) => 4,
+                _ => 128,
+            },
         }
+    }
+
+    /// Marks the table as shown only, not editable.
+    fn lock(&mut self, why: Lock, text: String) {
+        self.lock = Some(why);
+        self.read_only = Some(text);
     }
 
     pub fn align(&self) -> u64 {
@@ -276,11 +307,8 @@ impl Table {
     }
 
     fn next_number(&self) -> Option<u32> {
-        let max = match self.style? {
-            Style::Gpt => 128,
-            Style::Mbr => 4,
-        };
-        (1..=max).find(|n| self.entry(*n).is_none())
+        self.style?;
+        (1..=self.slots).find(|n| self.entry(*n).is_none())
     }
 
     /// One line per partition, used for diffs and summaries.
@@ -467,7 +495,7 @@ pub fn apply_op(t: &mut Table, op: &Op) -> Result<(), String> {
             if style == Style::Mbr && name.chars().count() > 0 {
                 return Err(crate::t!("MBR partitions cannot have names").into());
             }
-            let number = t.next_number().ok_or(crate::t!("no free partition slots (MBR allows 4)"))?;
+            let number = t.next_number().ok_or(crate::t!("no free partition slots in this table"))?;
             t.entries.push(Entry {
                 number,
                 start: *start,
@@ -505,7 +533,7 @@ pub fn apply_op(t: &mut Table, op: &Op) -> Result<(), String> {
             if name.encode_utf16().count() > 36 {
                 return Err(crate::t!("name is longer than 36 characters").into());
             }
-            let number = t.next_number().ok_or(crate::t!("no free partition slots (MBR allows 4)"))?;
+            let number = t.next_number().ok_or(crate::t!("no free partition slots in this table"))?;
             t.entries.push(Entry {
                 number,
                 start: *start,
@@ -549,14 +577,14 @@ pub fn apply_op(t: &mut Table, op: &Op) -> Result<(), String> {
             if name.encode_utf16().count() > 36 {
                 return Err(crate::t!("name is longer than 36 characters").into());
             }
-            let e = t.entries.iter_mut().find(|e| e.number == *number).ok_or("no such partition")?;
+            let e = t.entries.iter_mut().find(|e| e.number == *number).ok_or(crate::t!("no such partition"))?;
             e.name = name.clone();
         }
         Op::SetType { number, kind } => {
             let style = need_table()?;
             let ptype = PartType::of(*kind, style)
                 .ok_or_else(|| crate::tf!("{} is not available on {}", kind.label, style.label()))?;
-            let e = t.entries.iter_mut().find(|e| e.number == *number).ok_or("no such partition")?;
+            let e = t.entries.iter_mut().find(|e| e.number == *number).ok_or(crate::t!("no such partition"))?;
             e.ptype = ptype;
         }
         Op::SetBootable { number, on } => {

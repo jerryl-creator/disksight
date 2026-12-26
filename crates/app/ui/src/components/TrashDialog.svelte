@@ -15,6 +15,7 @@
   <h2><Icon name="TRASH" size={22} color="var(--red)" /> {t('Move to trash')}</h2>
   {#if !c.result}
     <p class="weak">{t('Items go to the trash, so they can be restored from there.')}</p>
+    {#if c.plans[0]?.note}<p class="note small">{c.plans[0].note}</p>{/if}
     <ul>
       {#each c.plans as p}
         <li class:bad={p.problems.length}>
@@ -66,6 +67,9 @@
   }
   li.bad {
     opacity: 0.85;
+  }
+  .note {
+    color: var(--yellow);
   }
   .problem {
     color: var(--red);

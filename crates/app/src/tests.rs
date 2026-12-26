@@ -486,15 +486,13 @@ impl Tests {
         let line = tf!("{} written · {} checked{speeds} · {}", human(v.written.load(Relaxed)), human(v.checked.load(Relaxed)), fmt_dur(v.elapsed_secs()));
         let (cells, per) = buckets(v.map.len(), squares, |a, b| v.worst(a, b) as u8);
         let (verdict, level) = if done {
-            let t = v.verdict().text;
-            let level = if t.starts_with("PASSED") {
-                "good"
-            } else if t.starts_with("Stopped") {
-                "warning"
-            } else {
-                "failing"
+            let t = v.verdict();
+            let level = match t.level {
+                verify::Level::Passed => "good",
+                verify::Level::Stopped => "warning",
+                verify::Level::Failed => "failing",
             };
-            (Some(t), level)
+            (Some(t.text), level)
         } else {
             (None, "")
         };

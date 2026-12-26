@@ -78,6 +78,7 @@
     if (n !== polls) return; // A newer look is on its way.
     st = changed(st, s);
     if (s.generation !== lastGen) {
+      if (lastGen >= 0) forgetPictures();
       lastGen = s.generation;
       q.offset = 0;
       q.kind = null;
@@ -92,12 +93,16 @@
   }
   let lastReload = 0;
   let reloads = 0;
+  /** The list `rows` are from: part of each tile's key, so its picture is asked for again. */
+  let rowsGen = $state(0);
   async function reload() {
     const n = ++reloads;
+    const gen = lastGen;
     lastReload = Date.now();
     const p = await filesApi.view({ ...q, offset: 0, limit: q.offset + q.limit });
     if (n !== reloads) return; // The filter changed meanwhile.
     rows = p.rows;
+    rowsGen = gen;
     shown = p.shown;
     kinds = p.kinds;
     damaged = p.damaged;
@@ -166,18 +171,23 @@
     poll();
   }
 
+  let opens = 0;
   async function open(r: FileRow) {
+    const n = ++opens;
     previewErr = null;
     if (previewUrl) URL.revokeObjectURL(previewUrl);
     previewUrl = null;
     try {
-      preview = await filesApi.preview(r.i);
-      if (preview.kind === 'picture') {
+      const p = await filesApi.preview(r.i);
+      if (n !== opens) return; // Another file was picked meanwhile.
+      preview = p;
+      if (p.kind === 'picture') {
         const b = await filesApi.picture(r.i);
+        if (n !== opens) return;
         previewUrl = pictureUrl(b, preview.name);
       }
     } catch (e) {
-      previewErr = String(e);
+      if (n === opens) previewErr = String(e);
     }
   }
 
@@ -185,6 +195,16 @@
   let thumbs = $state<Record<number, string | null>>({});
   const queue: number[] = [];
   let inFlight = 0;
+  /** A new list numbers its files afresh: the old pictures are of others. */
+  function forgetPictures() {
+    for (const u of Object.values(thumbs)) if (u) URL.revokeObjectURL(u);
+    thumbs = {};
+    queue.length = 0;
+    opens++;
+    preview = null;
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
+    previewUrl = null;
+  }
   function want(i: number) {
     if (i in thumbs || queue.includes(i)) return;
     queue.push(i);
@@ -193,11 +213,16 @@
   async function pump() {
     while (inFlight < 3 && queue.length) {
       const i = queue.shift()!;
+      const gen = lastGen;
       inFlight++;
       filesApi
         .picture(i)
-        .then((b) => (thumbs[i] = pictureUrl(b, rows.find((r) => r.i === i)?.name ?? '')))
-        .catch(() => (thumbs[i] = null))
+        .then((b) => {
+          if (gen === lastGen) thumbs[i] = pictureUrl(b, rows.find((r) => r.i === i)?.name ?? '');
+        })
+        .catch(() => {
+          if (gen === lastGen) thumbs[i] = null;
+        })
         .finally(() => {
           inFlight--;
           pump();
@@ -398,7 +423,7 @@
 
     {#if grid}
       <div class="thumbs">
-        {#each rows as r (r.i)}
+        {#each rows as r (`${rowsGen}/${r.i}`)}
           {@const [cl, cc] = COND[r.cond]}
           <div class="gtile" class:sel={preview?.i === r.i} class:ticked={r.checked}>
             <button class="thumb" onclick={() => open(r)} title={r.name}>

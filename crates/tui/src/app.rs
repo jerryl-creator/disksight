@@ -203,6 +203,11 @@ impl App {
     }
 
     fn usage_key(&mut self, k: KeyEvent) {
+        // While a scan runs the old list is hidden: only stopping it,
+        // starting over and going up make sense.
+        if self.running.is_some() && !matches!(k.code, KeyCode::Esc | KeyCode::Char('r' | 'h') | KeyCode::Left | KeyCode::Backspace) {
+            return;
+        }
         let len = self.current().map_or(0, |n| n.children.len());
         match k.code {
             KeyCode::Up | KeyCode::Char('k') => self.cursor = self.cursor.saturating_sub(1),
@@ -225,7 +230,10 @@ impl App {
                     self.cursor = i;
                 } else if let Some(parent) = self.root_path.parent().map(Path::to_path_buf) {
                     // Above the scan root: rescan the parent folder.
+                    // The old tree goes: its names would be looked up in the
+                    // new folder, and `d` could name another file.
                     self.root_path = parent;
+                    self.tree = None;
                     self.start_scan();
                 }
             }
@@ -538,7 +546,11 @@ impl App {
             Modal::Trash { plan, idx } => match k.code {
                 KeyCode::Char('y') if plan.ok() => match trash::apply(&plan) {
                     Ok(()) => {
-                        if let Some(t) = &mut self.tree {
+                        // A scan may have finished while this was open.
+                        if let Some(t) = &mut self.tree
+                            && t.at(&idx).is_some()
+                            && scan::path_of(&self.root_path, t, &idx) == plan.path
+                        {
                             t.remove(&idx);
                         }
                         let len = self.current().map_or(0, |n| n.children.len());

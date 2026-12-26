@@ -130,9 +130,17 @@ pub fn path_for(disk: &Disk) -> PathBuf {
 }
 
 pub fn load(path: &Path) -> Vec<Sample> {
-    std::fs::read_to_string(path)
-        .map(|t| t.lines().filter_map(Sample::parse).collect())
-        .unwrap_or_default()
+    try_load(path).unwrap_or_default()
+}
+
+/// The readings in `path`; none when there is no such file yet. A line
+/// that got damaged costs only itself.
+fn try_load(path: &Path) -> io::Result<Vec<Sample>> {
+    match std::fs::read(path) {
+        Ok(b) => Ok(String::from_utf8_lossy(&b).lines().filter_map(Sample::parse).collect()),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(Vec::new()),
+        Err(e) => Err(e),
+    }
 }
 
 /// Readings of `disk`, oldest first.
@@ -155,7 +163,8 @@ pub fn record(disk: &Disk, health: &Health) -> io::Result<bool> {
 }
 
 pub fn record_at(path: &Path, health: &Health, now: u64) -> io::Result<bool> {
-    let mut samples = load(path);
+    // Unreadable is not empty: writing now would replace the whole history.
+    let mut samples = try_load(path)?;
     let new = Sample::from_health(health, now);
     if let Some(last) = samples.last()
         && last.same_state(&new)
@@ -339,6 +348,17 @@ pub fn series(samples: &[Sample], metric: Metric) -> Vec<(u64, f64)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// One byte that isn't text must not cost the drive its whole history.
+    #[test]
+    fn a_damaged_byte_keeps_the_other_readings() {
+        let p = std::env::temp_dir().join(format!("disksight-hist-bad-{}.log", std::process::id()));
+        std::fs::write(&p, b"t=1000\tstatus=Good\ttemp=30\nt=9\xff\xfe\tstatus\nt=9000\tstatus=Good\ttemp=31\n").unwrap();
+        assert_eq!(load(&p).len(), 2);
+        record_at(&p, &health(0, 32), 90_000).unwrap();
+        assert_eq!(load(&p).len(), 3);
+        std::fs::remove_file(p).unwrap();
+    }
 
     fn health(realloc: u64, temp: i64) -> Health {
         Health {
