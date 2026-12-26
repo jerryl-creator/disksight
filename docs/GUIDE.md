@@ -261,6 +261,10 @@ rights: the UAC prompt on Windows, the desktop password dialog (`pkexec`)
 on Linux. In the TUI, press `!` (sudo in the same terminal, or UAC).
 Settings, history and reports still go to your own folders.
 
+To have that at every start, turn on **Always start as administrator** in
+the desktop app's Settings. The system still asks each time; if you
+decline, DiskSight opens as a normal user.
+
 By hand: *Run as administrator* on Windows; on Linux,
 `sudo ~/.local/bin/disksight` for the TUI and, for the desktop app, keep
 the display variables so it can open a window:

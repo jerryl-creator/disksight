@@ -4588,3 +4588,12 @@
 
 = Open the drive in your file manager to mount it, then refresh.
 > Buka pemacu dalam pengurus fail untuk melekapkannya, kemudian muat semula.
+
+= Always start as administrator
+> Sentiasa mula sebagai pentadbir
+
+= Your system still asks for permission each time. If you decline, DiskSight opens as a normal user.
+> Sistem anda masih meminta kebenaran setiap kali. Jika anda menolak, DiskSight dibuka sebagai pengguna biasa.
+
+= Could not save the setting: {}
+> Tidak dapat menyimpan tetapan: {}

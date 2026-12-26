@@ -4588,3 +4588,12 @@
 
 = Open the drive in your file manager to mount it, then refresh.
 > 请在文件管理器中打开该驱动器以挂载它，然后刷新。
+
+= Always start as administrator
+> 始终以管理员身份启动
+
+= Your system still asks for permission each time. If you decline, DiskSight opens as a normal user.
+> 系统每次仍会请求许可。如果您拒绝，DiskSight 将以普通用户身份打开。
+
+= Could not save the setting: {}
+> 无法保存设置：{}

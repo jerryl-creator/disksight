@@ -280,6 +280,83 @@ async fn storage_map(app: State<'_, App>, name: String) -> Result<health::Map, S
     r
 }
 
+/// Starts this app again with administrator rights and waits until its
+/// window is open (Linux) or the prompt was accepted (Windows).
+fn start_admin_copy(args: &[String]) -> Result<(), String> {
+    use disksight_core::elevate;
+    #[cfg(unix)]
+    {
+        let ready = std::env::temp_dir().join(format!("disksight-ready-{}", std::process::id()));
+        let mut child = elevate::spawn_gui(args, &ready).map_err(|e| e.to_string())?;
+        loop {
+            if ready.exists() {
+                let _ = std::fs::remove_file(&ready);
+                return Ok(());
+            }
+            match child.try_wait() {
+                Ok(None) => std::thread::sleep(std::time::Duration::from_millis(200)),
+                Ok(Some(s)) if matches!(s.code(), Some(126 | 127)) => return Err(i18n::tr("Not restarted: permission was not given.").into()),
+                Ok(Some(s)) => return Err(tf!("The administrator window closed before it opened ({s}).")),
+                Err(e) => return Err(e.to_string()),
+            }
+        }
+    }
+    #[cfg(windows)]
+    {
+        elevate::runas(args).map_err(|e| {
+            if e.kind() == std::io::ErrorKind::PermissionDenied {
+                i18n::tr("Not restarted: the administrator prompt was declined.").to_string()
+            } else {
+                tf!("Could not restart as administrator: {e}")
+            }
+        })
+    }
+}
+
+/// On the command line of a copy started by "Always start as
+/// administrator", so that one never asks again.
+const ASKED: &str = "--admin-asked";
+
+/// The command line for the administrator copy, or `None` when this start
+/// should not ask. Folders become absolute: the copy starts elsewhere.
+fn admin_start_args(setting: Option<&str>, args: &[String], absolute: impl Fn(&str) -> String) -> Option<Vec<String>> {
+    if setting != Some("on") || args.iter().any(|a| a == ASKED) {
+        return None;
+    }
+    let mut out = vec![ASKED.to_string()];
+    let mut it = args.iter();
+    while let Some(a) = it.next() {
+        if a == "--tab" {
+            out.push(a.clone());
+            out.extend(it.next().cloned());
+        } else if a.starts_with('-') {
+            out.push(a.clone());
+        } else {
+            out.push(absolute(a));
+        }
+    }
+    Some(out)
+}
+
+/// "Always start as administrator": asks before any window opens. True when
+/// the administrator copy took over; otherwise (declined, no `pkexec`) the
+/// app opens as a normal user.
+fn started_as_admin() -> bool {
+    if !disksight_core::elevate::available() {
+        return false;
+    }
+    let args: Vec<String> = std::env::args_os().skip(1).map(|a| a.to_string_lossy().into_owned()).collect();
+    let absolute = |p: &str| std::path::absolute(p).map(|p| p.to_string_lossy().into_owned()).unwrap_or_else(|_| p.to_string());
+    let Some(args) = admin_start_args(settings::load().get("admin_start").map(String::as_str), &args, absolute) else { return false };
+    match start_admin_copy(&args) {
+        Ok(()) => true,
+        Err(e) => {
+            crash::log(&format!("always start as administrator: {e}"));
+            false
+        }
+    }
+}
+
 /// Starts the app again with administrator rights on page `tab`, then
 /// closes this one once the new window is open. Waits for the password
 /// prompt (or UAC) to be answered.
@@ -300,38 +377,7 @@ async fn restart_as_admin(handle: tauri::AppHandle, tab: String) -> Result<(), S
         return Err(tf!("Still running: {j}. Wait for it or stop it first."));
     }
     let args = vec!["--tab".to_string(), tab];
-    let r = tauri::async_runtime::spawn_blocking(move || -> Result<(), String> {
-        #[cfg(unix)]
-        {
-            let ready = std::env::temp_dir().join(format!("disksight-ready-{}", std::process::id()));
-            let mut child = elevate::spawn_gui(&args, &ready).map_err(|e| e.to_string())?;
-            loop {
-                if ready.exists() {
-                    let _ = std::fs::remove_file(&ready);
-                    return Ok(());
-                }
-                match child.try_wait() {
-                    Ok(None) => std::thread::sleep(std::time::Duration::from_millis(200)),
-                    Ok(Some(s)) if matches!(s.code(), Some(126 | 127)) => return Err(i18n::tr("Not restarted: permission was not given.").into()),
-                    Ok(Some(s)) => return Err(tf!("The administrator window closed before it opened ({s}).")),
-                    Err(e) => return Err(e.to_string()),
-                }
-            }
-        }
-        #[cfg(windows)]
-        {
-            elevate::runas(&args).map_err(|e| {
-                if e.kind() == std::io::ErrorKind::PermissionDenied {
-                    i18n::tr("Not restarted: the administrator prompt was declined.").to_string()
-                } else {
-                    tf!("Could not restart as administrator: {e}")
-                }
-            })
-        }
-    })
-    .await
-    .map_err(|e| e.to_string())?;
-    r?;
+    tauri::async_runtime::spawn_blocking(move || start_admin_copy(&args)).await.map_err(|e| e.to_string())??;
     handle.exit(0);
     Ok(())
 }
@@ -767,6 +813,9 @@ fn main() {
     if std::env::args().nth(1).as_deref() == Some("--check-health") {
         std::process::exit(disksight_core::autocheck::main());
     }
+    if started_as_admin() {
+        return;
+    }
     let r = tauri::Builder::default()
         .manage(App::default())
         // An elevated copy tells the one that started it that its window is up.
@@ -834,5 +883,30 @@ mod page_tests {
         ] {
             assert_eq!(page_name(old), new, "{old}");
         }
+    }
+}
+
+#[cfg(test)]
+mod admin_start_tests {
+    use super::{ASKED, admin_start_args};
+
+    fn run(setting: Option<&str>, args: &[&str]) -> Option<Vec<String>> {
+        let args: Vec<String> = args.iter().map(|a| a.to_string()).collect();
+        admin_start_args(setting, &args, |p| format!("/abs/{p}"))
+    }
+
+    #[test]
+    fn asks_only_when_turned_on_and_only_once() {
+        assert_eq!(run(None, &[]), None);
+        assert_eq!(run(Some("off"), &[]), None);
+        assert_eq!(run(Some("on"), &[]).unwrap(), [ASKED]);
+        // The copy it started must not start another.
+        assert_eq!(run(Some("on"), &[ASKED, "--tab", "health"]), None);
+    }
+
+    #[test]
+    fn keeps_the_page_and_makes_the_folder_absolute() {
+        assert_eq!(run(Some("on"), &["--tab", "health", "my files"]).unwrap(), [ASKED, "--tab", "health", "/abs/my files"]);
+        assert_eq!(run(Some("on"), &["--tab"]).unwrap(), [ASKED, "--tab"]);
     }
 }

@@ -12,6 +12,9 @@ follow [Semantic Versioning](https://semver.org/).
 - **A message in the corner when a job ends while you are on another
   page**, saying how it went, with a button to its page. Bad news stays
   until you close it or open the page.
+- **Always start as administrator**, in Settings (off by default). The
+  system still asks for permission at each start; if you decline, the app
+  opens as a normal user.
 
 ### Changed
 - **A new default look, Instrument**: neutral charcoal, square corners and
