@@ -44,6 +44,7 @@ follow [Semantic Versioning](https://semver.org/).
   changed while the plan was being made. Clone and Repair ignore such late
   answers too.
 - Tooltips in the folder map and storage map showed "\n" as text.
+- In Space → Files, dates were cut off and the filters had no arrow.
 - Finished steps in Clone and Recover files were not marked in colour.
 - "Read again" in Health history went back to the first value.
 - The folder map had dark text on dark tiles, worst for "Other".

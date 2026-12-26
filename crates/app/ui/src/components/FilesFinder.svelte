@@ -90,7 +90,8 @@
   select {
     font: inherit;
     color: var(--text);
-    background: var(--card);
+    /* Not the shorthand: it would drop the select's arrow. */
+    background-color: var(--card);
     border: 1px solid var(--border);
     border-radius: var(--radius);
     padding: 6px 10px;
@@ -135,9 +136,12 @@
     text-align: right;
   }
   td:nth-child(5) {
-    width: 100px;
+    width: 104px;
+    font-family: var(--mono);
+    font-size: var(--fs-sm);
   }
   td:last-child {
-    width: 40px;
+    width: 46px;
+    text-overflow: clip;
   }
 </style>
