@@ -61,4 +61,5 @@ body:
       description: |
         Screenshots, the drive involved, or crash details. DiskSight logs
         errors and crashes to `disksight-app.log` in the temp folder
-        (`%TEMP%` on Windows, usually `/tmp` on Linux).
+        (`%TEMP%` on Windows, usually `/tmp` on Linux), or to
+        `disksight-app-admin.log` there when run as administrator on Linux.

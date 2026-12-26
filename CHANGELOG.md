@@ -56,6 +56,9 @@ follow [Semantic Versioning](https://semver.org/).
   says what is happening, with a button to try again.
 - Lists of drives said none was found while still looking.
 - Small grey, green, yellow and red text was too faint in several themes.
+- On Linux, once DiskSight had run as administrator, later normal runs
+  could not write their error log. Administrator runs now use their own,
+  `disksight-app-admin.log`.
 - When the file manager could not be opened from a saved report or
   recovered files, nothing was shown.
 

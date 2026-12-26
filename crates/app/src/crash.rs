@@ -17,7 +17,13 @@ pub fn started() {
 
 /// `%TEMP%\disksight-app.log` on Windows, `$TMPDIR/disksight-app.log` elsewhere.
 pub fn log_path() -> PathBuf {
-    std::env::temp_dir().join("disksight-app.log")
+    std::env::temp_dir().join(log_name(cfg!(unix) && disksight_core::is_elevated() == Some(true)))
+}
+
+/// Root has a log of its own: a shared one would belong to whoever ran
+/// first, and the other could not write to it.
+fn log_name(root: bool) -> &'static str {
+    if root { "disksight-app-admin.log" } else { "disksight-app.log" }
 }
 
 /// Starts the log for this run; one that grew past 1 MB starts over.
@@ -82,7 +88,13 @@ mod tests {
     fn start_failed_names_the_error_and_log() {
         let m = start_failed("boom");
         assert!(m.contains("boom"));
-        assert!(m.contains("disksight-app.log"));
+        assert!(m.contains(&log_path().display().to_string()));
         assert_eq!(m.contains("WebView2"), cfg!(windows));
+    }
+
+    #[test]
+    fn root_and_user_logs_are_apart() {
+        assert_eq!(log_name(false), "disksight-app.log");
+        assert_ne!(log_name(true), log_name(false));
     }
 }
