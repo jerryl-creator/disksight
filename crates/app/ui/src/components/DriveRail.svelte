@@ -22,7 +22,7 @@
 
 <nav class="rail">
   <div class="logo">
-    <span class="mark"><Icon name="HARD_DRIVES" size={16} color="white" /></span>
+    <span class="mark"><Icon name="HARD_DRIVES" size={16} color="var(--on-accent)" /></span>
     <strong>DiskSight</strong>
   </div>
   <button class="find" onclick={() => (app.paletteOpen = true)}><Icon name="MAGNIFYING_GLASS" size={14} /> {t('Search')}<span class="grow"></span><kbd>Ctrl K</kbd></button>
@@ -92,10 +92,10 @@
   .mark {
     width: 26px;
     height: 26px;
-    border-radius: 7px;
+    border-radius: var(--radius);
     display: grid;
     place-items: center;
-    background: linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent) 55%, var(--cat-1)));
+    background: var(--accent);
   }
   .find {
     margin: 0 4px 2px;
@@ -107,7 +107,7 @@
     font-size: var(--fs-xs);
     padding: 0 5px;
     border: 1px solid var(--line);
-    border-radius: 4px;
+    border-radius: 1px;
   }
   .head {
     display: flex;
@@ -141,7 +141,8 @@
   .drive.on,
   .place.on {
     background: var(--accent-soft);
-    border-color: color-mix(in srgb, var(--accent) 30%, transparent);
+    border-color: transparent;
+    box-shadow: inset 2px 0 var(--accent);
   }
   .drive.on .ico {
     color: var(--accent);
@@ -162,6 +163,7 @@
     font-size: var(--fs-sm);
   }
   .meta {
+    font-family: var(--mono);
     font-size: var(--fs-xs);
     color: var(--weak);
   }

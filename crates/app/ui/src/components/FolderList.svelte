@@ -101,7 +101,7 @@
   }
   .bar div {
     height: 6px;
-    border-radius: 3px;
+    border-radius: 1px;
     min-width: 2px;
   }
 </style>

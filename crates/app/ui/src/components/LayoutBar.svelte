@@ -52,7 +52,7 @@
   .seg {
     flex-basis: 0;
     min-width: 6px;
-    border-radius: 6px;
+    border-radius: var(--radius);
     background: var(--c);
     display: flex;
     align-items: center;

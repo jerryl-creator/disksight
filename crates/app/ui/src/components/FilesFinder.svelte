@@ -87,7 +87,7 @@
     color: var(--text);
     background: var(--card);
     border: 1px solid var(--border);
-    border-radius: 10px;
+    border-radius: var(--radius);
     padding: 6px 10px;
   }
   input:not([type]) {

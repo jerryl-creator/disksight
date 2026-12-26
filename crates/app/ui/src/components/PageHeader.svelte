@@ -15,10 +15,9 @@
 
 <header>
   <div class="who">
-    <Icon name={drive.removable ? 'USB' : 'HARD_DRIVE'} size={20} color="var(--accent)" />
     <h1 class="ell">{title(drive)}</h1>
     {#if typeof h === 'object'}
-      <span class="pill" style:--c={statusColor(h.status)}><span class="dot" style:--c={statusColor(h.status)}></span>{h.status_text}</span>
+      <span class="state"><span class="dot" style:--c={statusColor(h.status)}></span>{h.status_text}</span>
     {:else if h}
       <span class="pill" title={h}><Icon name="LOCK_SIMPLE" size={11} /> {t('Health needs admin')}</span>
     {:else}
@@ -30,14 +29,14 @@
     <button class="ghost small" class:on={app.inspectorOpen} title={t('Details')} onclick={() => (app.inspectorOpen = !app.inspectorOpen)}><Icon name="SIDEBAR_SIMPLE" size={15} /></button>
   </div>
   <div class="tabs" role="tablist">
-    {#each PAGES as [id, icon, label]}
-      <button role="tab" aria-selected={tab === id} class:on={tab === id} onclick={() => app.open(id)}><Icon name={icon} size={14} /> {t(label)}</button>
+    {#each PAGES as [id, , label]}
+      <button role="tab" aria-selected={tab === id} class:on={tab === id} onclick={() => app.open(id)}>{t(label)}</button>
     {/each}
   </div>
   {#if subs.length}
     <div class="subs" role="tablist">
-      {#each subs as [id, icon, label]}
-        <button role="tab" aria-selected={cur === id} class="chip" class:on={cur === id} onclick={() => app.open(tab, id)}><Icon name={icon} size={13} /> {t(label)}</button>
+      {#each subs as [id, , label]}
+        <button role="tab" aria-selected={cur === id} class="chip" class:on={cur === id} onclick={() => app.open(tab, id)}>{t(label)}</button>
       {/each}
     </div>
   {/if}
@@ -60,14 +59,21 @@
   .who > :global(*) {
     flex: none;
   }
+  .state {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    font-weight: 600;
+  }
   .who .meta {
+    font-family: var(--mono);
     flex: 0 1 auto;
   }
   .who .grow {
     flex: 1 1 0;
   }
   h1 {
-    font-size: var(--fs-lg);
+    font-size: var(--fs-xl);
     font-weight: 650;
     max-width: 340px;
   }
@@ -81,8 +87,8 @@
   }
   .tabs {
     display: flex;
-    gap: 2px;
-    margin-top: 10px;
+    gap: 22px;
+    margin-top: 6px;
     overflow-x: auto;
     scrollbar-width: none;
   }
@@ -91,7 +97,7 @@
     border: none;
     border-radius: 0;
     color: var(--weak);
-    padding: 7px 12px 9px;
+    padding: 7px 0 9px;
     border-bottom: 2px solid transparent;
   }
   .tabs button:hover {
@@ -99,16 +105,20 @@
   }
   .tabs button.on {
     color: var(--text);
+    font-weight: 600;
     border-bottom-color: var(--accent);
-  }
-  .tabs button.on :global(.ph) {
-    color: var(--accent);
   }
   .subs {
     display: flex;
     gap: 6px;
     flex-wrap: wrap;
-    padding: 10px 0;
+    padding: 8px 0;
     border-top: 1px solid var(--line);
+  }
+  .subs .chip {
+    border-color: transparent;
+  }
+  .subs .chip:not(.on) {
+    color: var(--weak);
   }
 </style>

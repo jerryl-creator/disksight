@@ -594,7 +594,7 @@
   .reading .bar {
     width: 220px;
     height: 8px;
-    border-radius: 4px;
+    border-radius: 1px;
     background: var(--track);
     overflow: hidden;
   }
@@ -626,7 +626,7 @@
     gap: 16px;
     align-items: center;
     padding: 16px 18px;
-    border-radius: 14px;
+    border-radius: var(--radius);
     margin-bottom: 12px;
     background: color-mix(in srgb, var(--c) 10%, var(--card));
     border: 1px solid color-mix(in srgb, var(--c) 35%, transparent);
@@ -667,10 +667,10 @@
     border-radius: 0;
   }
   .seg button:first-child {
-    border-radius: 8px 0 0 8px;
+    border-radius: var(--radius) 0 0 var(--radius);
   }
   .seg button:last-child {
-    border-radius: 0 8px 8px 0;
+    border-radius: 0 var(--radius) var(--radius) 0;
   }
   .seg .on,
   .chip.on,
@@ -686,7 +686,7 @@
     margin: 8px 0;
   }
   .chip {
-    border-radius: 999px;
+    border-radius: var(--radius);
     padding: 3px 12px;
     font-size: 13px;
   }
@@ -771,7 +771,7 @@
   .pill {
     display: inline-block;
     padding: 1px 9px;
-    border-radius: 999px;
+    border-radius: var(--radius);
     font-size: 11.5px;
     color: var(--c);
     background: color-mix(in srgb, var(--c) 16%, transparent);
@@ -795,7 +795,7 @@
     height: 130px;
     width: 100%;
     padding: 0;
-    border-radius: 10px;
+    border-radius: var(--radius);
     overflow: hidden;
     display: flex;
     align-items: center;
@@ -846,13 +846,13 @@
     overflow: auto;
     background: var(--track);
     padding: 10px;
-    border-radius: 8px;
+    border-radius: var(--radius);
     font-size: 12px;
   }
   .big-img {
     max-width: 100%;
     max-height: 420px;
-    border-radius: 8px;
+    border-radius: var(--radius);
     display: block;
   }
   .actionbar {

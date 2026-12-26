@@ -6,7 +6,7 @@
   import { Popover } from 'bits-ui';
   import Icon from './Icon.svelte';
 
-  const THEMES = ['aurora', 'midnight', 'graphite', 'ocean', 'forest', 'ember', 'frost', 'sand', 'mint', 'paper', 'high-contrast'];
+  const THEMES = ['instrument', 'aurora', 'midnight', 'graphite', 'ocean', 'forest', 'ember', 'frost', 'sand', 'mint', 'paper', 'high-contrast'];
   const label = (s: string) => s.replace(/-/g, ' ').replace(/^./, (c) => c.toUpperCase());
 </script>
 
@@ -100,13 +100,12 @@
     display: inline-flex;
     gap: 2px;
     padding: 3px;
-    border-radius: 6px;
+    border-radius: var(--radius);
     background: var(--card);
   }
   .chip-bg i {
     width: 10px;
     height: 10px;
-    border-radius: 3px;
   }
   .langs {
     display: flex;

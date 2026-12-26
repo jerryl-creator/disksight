@@ -5,9 +5,10 @@
   import { human } from '../lib/format';
   import { t } from '../lib/i18n';
 
-  let { series }: { series: Series } = $props();
+  let { series, bad = false }: { series: Series; bad?: boolean } = $props();
+  const color = $derived(bad ? 'var(--red)' : 'var(--accent)');
   let w = $state(600);
-  const H = 220;
+  const H = 190;
   const L = 64, R = 14, T = 10, B = 26;
   let hover = $state<number | null>(null);
 
@@ -55,17 +56,15 @@
     <p class="weak">{t('No values for this yet')}</p>
   {:else}
     <svg width={w} height={H} role="img" onmousemove={move} onmouseleave={() => (hover = null)}>
-      <rect x={L} y={T} width={g.pw} height={g.ph} rx="6" fill="var(--bg)" />
+      <rect x={L} y={T} width={g.pw} height={g.ph} fill="transparent" />
       {#each g.grid as gl}
-        <line x1={L} x2={w - R} y1={gl.y} y2={gl.y} stroke="var(--border)" />
+        <line x1={L} x2={w - R} y1={gl.y} y2={gl.y} stroke="var(--line)" />
         <text x={L - 8} y={gl.y} text-anchor="end" dominant-baseline="middle">{fmt(gl.v)}</text>
       {/each}
       <text x={L} y={H - 6}>{date(g.t0)}</text>
       {#if g.t1 !== g.t0}<text x={w - R} y={H - 6} text-anchor="end">{date(g.t1)}</text>{/if}
-      <polyline points={g.xy.map((p) => p.join(',')).join(' ')} fill="none" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round" />
-      {#if g.xy.length <= 60}
-        {#each g.xy as p}<circle cx={p[0]} cy={p[1]} r="3" fill="var(--accent)" />{/each}
-      {/if}
+      <polyline points={g.xy.map((p) => p.join(',')).join(' ')} fill="none" stroke="var(--fill, var(--accent))" stroke-width="2" stroke-linejoin="round" />
+      <circle cx={g.xy[g.xy.length - 1][0]} cy={g.xy[g.xy.length - 1][1]} r="4" fill={color} />
       {#if hover != null}
         {@const p = g.xy[hover]}
         {@const pt = series.points[hover]}
@@ -83,6 +82,7 @@
   }
   text {
     fill: var(--weak);
+    font-family: var(--mono);
     font-size: 11px;
   }
   .tip {

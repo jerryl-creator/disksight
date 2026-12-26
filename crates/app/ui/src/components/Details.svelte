@@ -76,8 +76,7 @@
     margin: 18px 0 8px;
     font-size: var(--fs-xs);
     font-weight: 600;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
+    font-family: var(--mono);
     color: var(--weak);
   }
   .acts {
@@ -107,12 +106,12 @@
   .meter {
     height: 5px;
     background: var(--track);
-    border-radius: 3px;
+    border-radius: 1px;
     overflow: hidden;
     margin-top: 3px;
   }
   .meter div {
     height: 100%;
-    border-radius: 3px;
+    border-radius: 1px;
   }
 </style>

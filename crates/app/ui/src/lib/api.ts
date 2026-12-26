@@ -181,6 +181,9 @@ export const spaceApi = {
 export interface Alert {
   level: Status;
   text: string;
+  /** `text` in two parts: what happened, and what to do (may be empty). */
+  fact: string;
+  advice: string;
 }
 
 export interface Series {
@@ -191,6 +194,7 @@ export interface Series {
 }
 
 export interface Reading {
+  t: number;
   when: string;
   status: Status;
   status_text: string;

@@ -366,7 +366,7 @@
   .ic {
     width: 42px;
     height: 42px;
-    border-radius: 12px;
+    border-radius: var(--radius);
     flex: none;
     display: grid;
     place-items: center;
@@ -416,7 +416,7 @@
     gap: 4px;
     font-size: var(--fs-xs);
     padding: 1px 7px;
-    border-radius: 999px;
+    border-radius: var(--radius);
     color: var(--weak);
     border: 1px solid var(--border);
   }

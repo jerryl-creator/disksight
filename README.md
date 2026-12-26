@@ -43,7 +43,7 @@ anyway**. Checksums are in `SHA256SUMS.txt`.
   search, and file recovery for NTFS, FAT, exFAT and ext4, with previews
   and search by content for photos, videos and documents.
 - **Clone**: copy a Windows or Linux drive onto a new one.
-- 11 themes; English, 简体中文, 繁體中文 and Bahasa Melayu.
+- 12 themes; English, 简体中文, 繁體中文 and Bahasa Melayu.
 
 Everything that writes is a **dry run → confirm**, and checks first that
 the drive is not the system disk or in use. The [guide](docs/GUIDE.md)

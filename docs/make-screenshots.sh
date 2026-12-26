@@ -150,7 +150,7 @@ ashot() {
     echo "  $name.png"
 }
 
-ADARK='theme=aurora\n'
+ADARK='theme=instrument\n'
 
 app() {
     [ -d "$DEMO" ] || demo_data
@@ -173,7 +173,7 @@ app() {
         n=$(echo "$t" | tr -d -)
         DEST=$SRC ashot "theme=$t\n" "theme-$n" "$DEMO"
     done
-    cp "$OUT/usage.png" "$SRC/theme-aurora.png"
+    cp "$OUT/usage.png" "$SRC/theme-instrument.png"
 }
 
 # Health history for the history file id $1 (model, then serial or, without
@@ -224,8 +224,8 @@ compose() {
     # One window cut into five vertical bands, one theme each.
     set --
     x=0
-    band=$(( $(magick identify -format %w "$SRC/theme-aurora.png") / 5 ))
-    for t in aurora paper ocean ember highcontrast; do
+    band=$(( $(magick identify -format %w "$SRC/theme-instrument.png") / 5 ))
+    for t in instrument paper ocean ember highcontrast; do
         magick "$SRC/theme-$t.png" -crop "${band}x+$x+0" +repage "$WORK/band-$t.png"
         set -- "$@" "$WORK/band-$t.png"
         x=$((x + band))

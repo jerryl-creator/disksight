@@ -101,7 +101,7 @@
   .ic {
     width: 46px;
     height: 46px;
-    border-radius: 13px;
+    border-radius: var(--radius);
     flex: none;
     display: grid;
     place-items: center;

@@ -14,6 +14,13 @@ follow [Semantic Versioning](https://semver.org/).
   until you close it or open the page.
 
 ### Changed
+- **A new default look, Instrument**: neutral charcoal, square corners and
+  fixed-width numbers, with colour kept for status and kinds of data. The
+  11 earlier themes are still in Settings, and a theme you picked stays.
+  The new corners, type and spacing apply to all of them.
+- Health history shows the most serious warning in full with what to do
+  and a button to image the disk; other warnings are one line each. The
+  readings table also shows the value picked in the chart.
 - Dialogs, right-click menus and the settings pop-up now use the Bits UI
   library. Tab stays inside an open dialog instead of reaching the page
   behind it, and focus goes back to where it was afterwards. Right-click
@@ -25,6 +32,10 @@ follow [Semantic Versioning](https://semver.org/).
   of a second dialog. A problem is still listed in the dialog.
 
 ### Fixed
+- The folder map had dark text on dark tiles, worst for "Other".
+- Main buttons in dark themes had white text on a bright colour. Status
+  colours in the light themes are darker, so they can be read.
+- The life bar in Health ignored the status colour.
 - When the file manager could not be opened from a saved report or
   recovered files, nothing was shown.
 

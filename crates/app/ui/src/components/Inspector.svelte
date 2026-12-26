@@ -138,7 +138,7 @@
   .badge {
     width: 38px;
     height: 38px;
-    border-radius: 9px;
+    border-radius: var(--radius);
     display: grid;
     place-items: center;
     background: color-mix(in srgb, var(--c) 15%, transparent);
@@ -174,6 +174,7 @@
     color: var(--weak);
   }
   dd {
+    font-family: var(--mono);
     margin: 0;
     text-align: right;
     word-break: break-word;
@@ -204,7 +205,7 @@
   .part i {
     width: 9px;
     height: 9px;
-    border-radius: 3px;
+    border-radius: 1px;
     flex: none;
   }
   .hint {

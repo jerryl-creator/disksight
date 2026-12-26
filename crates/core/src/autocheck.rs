@@ -401,7 +401,7 @@ mod tests {
 
     #[test]
     fn message_names_drive_and_problem() {
-        let a = Alert { level: Status::Failing, text: "Reallocated sectors rose from 0 to 12".into(), topic: "Reallocated sectors".into() };
+        let a = Alert { level: Status::Failing, text: "Reallocated sectors rose from 0 to 12".into(), advice: None, topic: "Reallocated sectors".into() };
         let (title, body) = message(&[("KINGSTON SA400 (sda)".into(), a)]);
         assert_eq!(title, "DiskSight: a drive is failing");
         assert_eq!(body, "KINGSTON SA400 (sda): Reallocated sectors rose from 0 to 12");

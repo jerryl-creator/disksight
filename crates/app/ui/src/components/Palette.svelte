@@ -174,7 +174,7 @@
     gap: 10px;
     min-height: 32px;
     padding: 4px 8px;
-    border-radius: 6px;
+    border-radius: var(--radius);
     cursor: pointer;
   }
   .item > :global(.ph) {

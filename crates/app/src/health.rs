@@ -27,6 +27,9 @@ pub fn disk(name: &str) -> Result<drives::Disk, String> {
 pub struct Alert {
     level: &'static str,
     text: String,
+    /// `text` in two parts: what happened, and what to do about it (may be empty).
+    fact: String,
+    advice: &'static str,
 }
 
 #[derive(Serialize)]
@@ -42,6 +45,7 @@ pub struct Series {
 
 #[derive(Serialize)]
 pub struct Reading {
+    t: u64,
     when: String,
     status: &'static str,
     status_text: &'static str,
@@ -82,13 +86,17 @@ pub fn history(name: &str) -> Result<History, String> {
     Ok(History {
         summary: history::summary(&samples),
         count: samples.len(),
-        alerts: alerts.into_iter().map(|a| Alert { level: status(a.level), text: a.text }).collect(),
+        alerts: alerts.into_iter().map(|a| {
+                let advice = a.advice.unwrap_or_default();
+                let fact = a.text.strip_suffix(advice).unwrap_or(&a.text).to_string();
+                Alert { level: status(a.level), fact, advice: advice.trim_start_matches([':', '：', ' ']), text: a.text }
+            }).collect(),
         series,
         latest: samples
             .iter()
             .rev()
             .take(8)
-            .map(|s| Reading { when: report::utc(s.t), status: status(s.status), status_text: s.status.text(), temp: s.temp, hours: s.hours })
+            .map(|s| Reading { t: s.t, when: report::utc(s.t), status: status(s.status), status_text: s.status.text(), temp: s.temp, hours: s.hours })
             .collect(),
         auto_on: autocheck::installed(),
         auto_text: autocheck::describe(),

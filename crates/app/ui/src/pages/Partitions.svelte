@@ -384,7 +384,7 @@
     gap: 6px;
     padding: 2px 3px 2px 10px;
     border: 1px solid var(--line);
-    border-radius: 9px;
+    border-radius: var(--radius);
     background: var(--bg);
   }
   .imgfield input {
@@ -413,7 +413,7 @@
   .seg {
     flex-basis: 0;
     min-width: 6px;
-    border-radius: 7px;
+    border-radius: var(--radius);
     background: var(--c);
     display: flex;
     align-items: center;
@@ -483,7 +483,7 @@
     display: inline-block;
     width: 10px;
     height: 10px;
-    border-radius: 3px;
+    border-radius: 1px;
     flex: none;
   }
   .pad {

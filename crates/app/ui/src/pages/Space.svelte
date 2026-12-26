@@ -167,7 +167,7 @@
     padding-left: 10px;
     background: var(--bg);
     border: 1px solid var(--line);
-    border-radius: 9px;
+    border-radius: var(--radius);
   }
   .path:focus-within {
     border-color: color-mix(in srgb, var(--accent) 60%, transparent);
@@ -183,7 +183,7 @@
     display: flex;
     padding: 3px;
     gap: 2px;
-    border-radius: 10px;
+    border-radius: var(--radius);
     background: var(--raised);
     border: 1px solid var(--line);
     margin-left: 6px;
@@ -192,7 +192,7 @@
     min-height: 26px;
     padding: 2px 10px;
     border: none;
-    border-radius: 7px;
+    border-radius: var(--radius);
     background: none;
     color: var(--weak);
     font-size: var(--fs-sm);
@@ -241,7 +241,7 @@
   .ico {
     width: 32px;
     height: 32px;
-    border-radius: 9px;
+    border-radius: var(--radius);
     background: var(--accent-soft);
     display: grid;
     place-items: center;

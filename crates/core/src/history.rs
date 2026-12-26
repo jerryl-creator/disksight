@@ -184,6 +184,9 @@ pub fn record_at(path: &Path, health: &Health, now: u64) -> io::Result<bool> {
 pub struct Alert {
     pub level: Status,
     pub text: String,
+    /// The end of `text` that says what it means and what to do, if it has
+    /// such a part: "the drive is losing sectors. Back up now…".
+    pub advice: Option<&'static str>,
     /// What it is about ("Reallocated sectors", "spare", "wear",
     /// "temperature", "status"): stays the same while the numbers move,
     /// so a background check notifies once per problem.
@@ -221,18 +224,20 @@ pub fn alerts(samples: &[Sample]) -> Vec<Alert> {
         if recent > 0 {
             text.push_str(&crate::tf!(" (+{recent} in the last 7 days)"));
         }
-        text.push_str(match name {
+        let advice = match name {
             "UDMA CRC errors" => crate::t!(": usually a loose or bad cable, not the drive. Reseat or replace the SATA cable."),
             "Error log entries" => crate::t!(": the drive logged errors; watch whether other counters follow."),
             _ => crate::t!(": the drive is losing sectors. Back up now and plan to replace it."),
-        });
-        out.push(Alert { level, text, topic: name.to_string() });
+        };
+        text.push_str(advice);
+        out.push(Alert { level, text, advice: Some(advice), topic: name.to_string() });
     }
     if let (Some(a), Some(b)) = (samples.iter().find_map(|s| s.spare), last.spare)
         && b + 5 <= a
     {
         out.push(Alert {
             topic: "spare".into(),
+            advice: None,
             level: if b < 20 { Status::Failing } else { Status::Warning },
             text: crate::tf!("Available spare fell from {a}% to {b}% since {}: the SSD is using up its reserve.", day(first.t)),
         });
@@ -248,6 +253,7 @@ pub fn alerts(samples: &[Sample]) -> Vec<Alert> {
         if years_left < 2.0 {
             out.push(Alert {
                 topic: "wear".into(),
+                advice: None,
                 level: if years_left < 0.5 { Status::Failing } else { Status::Warning },
                 text: crate::tf!("Wear is rising about {per_year:.0}% a year ({}% used now): rated endurance runs out in about {}.",
                     w1,
@@ -261,6 +267,7 @@ pub fn alerts(samples: &[Sample]) -> Vec<Alert> {
     {
         out.push(Alert {
             topic: "temperature".into(),
+            advice: None,
             level: Status::Warning,
             text: crate::tf!("Reached {hot} °C in the last 30 days: check the airflow or add a heatsink."),
         });
@@ -268,6 +275,7 @@ pub fn alerts(samples: &[Sample]) -> Vec<Alert> {
     if last.status > first.status {
         out.push(Alert {
             topic: "status".into(),
+            advice: None,
             level: last.status,
             text: crate::tf!("SMART status went from {} to {} since {}.", first.status.text(), last.status.text(), day(first.t)),
         });
@@ -411,6 +419,8 @@ mod tests {
 
         let bad = [mk(t0, 0, 0, 40), mk(t0 + 20 * day, 4, 0, 41), mk(t0 + 25 * day, 30, 3, 72)];
         let a = alerts(&bad);
+        assert!(a.iter().all(|a| a.advice.is_none_or(|x| a.text.ends_with(x))), "{a:?}");
+        assert!(a[0].advice.is_some());
         let texts: Vec<&str> = a.iter().map(|a| a.text.as_str()).collect();
         assert_eq!(a[0].level, Status::Failing, "{texts:?}");
         assert!(texts[0].starts_with("Reallocated sectors rose from 0 to 30"), "{texts:?}");

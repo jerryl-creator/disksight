@@ -1,5 +1,39 @@
 /* The themes: one block of colours per theme (first made from the classic app's palettes). */
 
+/* The default: neutral, so colour only ever means a status or a kind of data. */
+[data-theme="instrument"] {
+  color-scheme: dark;
+  --accent: #ecebe6;
+  --accent-soft: #2b2d2d;
+  --fill: #a9aaa4;
+  --bg: #1a1b1b;
+  --sidebar: #141515;
+  --card: #1f2020;
+  --border: #3b3d3c;
+  --track: #343636;
+  --text: #ecebe6;
+  --weak: #9a9a94;
+  --green: #5fb878;
+  --yellow: #e0a526;
+  --red: #f0665a;
+  --cat-0: #6f9bc8;
+  --cat-1: #6fae83;
+  --cat-2: #c9788f;
+  --cat-3: #d3a24a;
+  --cat-4: #9290c6;
+  --cat-5: #cf8058;
+  --cat-6: #5fafae;
+  --cat-7: #a3a49d;
+  --part-fat: #c98f2b;
+  --part-ntfs: #5b86b8;
+  --part-linux: #5c9e6e;
+  --part-swap: #8f7fb5;
+  --part-lvm: #4f9c97;
+  --part-raid: #b96a86;
+  --part-other: #bf7450;
+  --part-none: #6f7370;
+}
+
 [data-theme="midnight"] {
   color-scheme: dark;
   --accent: #6e8eff;
@@ -18,7 +52,7 @@
   --cat-4: #a78bfa;
   --cat-5: #f97316;
   --cat-6: #38bdf8;
-  --cat-7: #4b5263;
+  --cat-7: #868ea3;
 }
 
 [data-theme="graphite"] {
@@ -36,10 +70,10 @@
   --cat-1: #d9d9d9;
   --cat-2: #c46a2f;
   --cat-3: #a6a6a6;
-  --cat-4: #808080;
+  --cat-4: #909090;
   --cat-5: #ffb780;
-  --cat-6: #5e5e60;
-  --cat-7: #333335;
+  --cat-6: #7c7c7f;
+  --cat-7: #707073;
 }
 
 [data-theme="frost"] {
@@ -60,7 +94,7 @@
   --cat-4: #8fa9e0;
   --cat-5: #e09f8a;
   --cat-6: #88c0b0;
-  --cat-7: #455066;
+  --cat-7: #8592a9;
 }
 
 [data-theme="aurora"] {
@@ -81,7 +115,7 @@
   --cat-4: #7aa2ff;
   --cat-5: #ff9f6b;
   --cat-6: #6be0ff;
-  --cat-7: #47426a;
+  --cat-7: #8a84b0;
 }
 
 [data-theme="ocean"] {
@@ -102,7 +136,7 @@
   --cat-4: #7b8cff;
   --cat-5: #ff9e64;
   --cat-6: #56cfe1;
-  --cat-7: #2f4459;
+  --cat-7: #7b92a8;
 }
 
 [data-theme="forest"] {
@@ -123,7 +157,7 @@
   --cat-4: #60a5fa;
   --cat-5: #fb923c;
   --cat-6: #2dd4bf;
-  --cat-7: #3a4a42;
+  --cat-7: #7f9489;
 }
 
 [data-theme="ember"] {
@@ -144,11 +178,15 @@
   --cat-4: #c77dff;
   --cat-5: #ffa07a;
   --cat-6: #8fbf9f;
-  --cat-7: #4a3d38;
+  --cat-7: #93827a;
 }
 
 [data-theme="sand"] {
   color-scheme: light;
+  --on-accent: #ffffff;
+  --green: #23813f;
+  --yellow: #a86500;
+  --red: #c62f2a;
   --accent: #c2410c;
   --accent-soft: #f6dcc8;
   --bg: #f4efe6;
@@ -157,7 +195,7 @@
   --border: #e0d6c4;
   --track: #e8dfcf;
   --text: #2a2420;
-  --weak: #7a6f63;
+  --weak: #6c6257;
   --cat-0: #c2410c;
   --cat-1: #4d7c0f;
   --cat-2: #be185d;
@@ -170,7 +208,11 @@
 
 [data-theme="mint"] {
   color-scheme: light;
-  --accent: #0f9f6e;
+  --on-accent: #ffffff;
+  --green: #23813f;
+  --yellow: #a86500;
+  --red: #c62f2a;
+  --accent: #0b815a;
   --accent-soft: #d3f0e3;
   --bg: #f2f8f5;
   --sidebar: #e6f1eb;
@@ -207,11 +249,15 @@
   --cat-4: #ff8c00;
   --cat-5: #ffffff;
   --cat-6: #4f9dff;
-  --cat-7: #666666;
+  --cat-7: #8c8c8c;
 }
 
 [data-theme="paper"] {
   color-scheme: light;
+  --on-accent: #ffffff;
+  --green: #23813f;
+  --yellow: #a86500;
+  --red: #c62f2a;
   --accent: #2f6fde;
   --accent-soft: #e2ebfb;
   --bg: #f6f5f1;

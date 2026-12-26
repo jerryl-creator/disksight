@@ -53,7 +53,7 @@
     display: flex;
     flex-direction: column;
     background: var(--bg);
-    border-radius: 10px;
+    border-radius: var(--radius);
     padding: 8px 12px;
     word-break: break-all;
   }

@@ -79,7 +79,7 @@
     gap: 9px;
     min-height: var(--row);
     padding: 4px 10px;
-    border-radius: 6px;
+    border-radius: var(--radius);
     outline: none;
     cursor: pointer;
   }

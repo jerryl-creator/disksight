@@ -51,7 +51,7 @@
     gap: 12px;
     align-items: center;
     padding: 8px 12px;
-    border-radius: 10px;
+    border-radius: var(--radius);
     background: var(--bg);
     cursor: pointer;
   }

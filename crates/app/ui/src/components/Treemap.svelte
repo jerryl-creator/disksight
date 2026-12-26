@@ -95,8 +95,8 @@
   }
   .cell {
     position: absolute;
-    border-radius: 8px;
-    background: color-mix(in srgb, var(--c) 62%, var(--card));
+    border-radius: var(--radius);
+    background: color-mix(in srgb, var(--c) 84%, var(--card));
     color: #0d0d12;
     overflow: hidden;
     cursor: pointer;
@@ -146,8 +146,8 @@
   }
   .kid {
     position: absolute;
-    border-radius: 5px;
-    background: color-mix(in srgb, var(--c) 82%, white);
+    border-radius: 1px;
+    background: color-mix(in srgb, var(--c) 72%, white);
     opacity: 0.85;
     pointer-events: none;
     overflow: hidden;

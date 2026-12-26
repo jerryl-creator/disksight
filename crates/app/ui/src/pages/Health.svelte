@@ -26,6 +26,13 @@
     const i = hist?.series.findIndex((s) => hist!.alerts.some((a) => a.text.startsWith(s.label))) ?? -1;
     metric = Math.max(i, 0);
   }
+  const shown = $derived(hist?.series[metric]);
+  /** An alert is about the value shown: its number is the bad news. */
+  const shownBad = $derived(!!shown && !!hist?.alerts.some((a) => a.text.startsWith(shown.label)));
+  /** The chosen value as a last column, unless the table has it already. */
+  const extra = $derived(shown && shown.unit !== '°C' ? shown : undefined);
+  /** Advice follows a colon in the full text; on its own it starts a sentence. */
+  const sentence = (s: string) => s.replace(/^./u, (c) => c.toUpperCase());
   $effect(() => {
     void drive.name;
     void h;
@@ -120,7 +127,7 @@
       <div class="grow">
         <h2>{h.status_text}</h2>
         <p>{h.notes.length ? h.notes.join(' ') : t('No problems reported.')}{life != null ? tf(' {l}% life left.', life) : ''}</p>
-        {#if life != null}<div class="progress"><div style:width="{life}%" style:--c="var(--c)"></div></div>{/if}
+        {#if life != null}<div class="progress"><div style:width="{life}%"></div></div>{/if}
       </div>
       <button onclick={again}><Icon name="ARROW_CLOCKWISE" /> {t('Read again')}</button>
     </section>
@@ -176,49 +183,58 @@
   {/if}
 {:else if sub === 'history'}
   {#if hist}
-    <section class="section">
-      <div class="section-head">
+    {#if hist.alerts.length}
+      {@const a = hist.alerts[0]}
+      <section class="alert" style:--c={statusColor(a.level)}>
+        <Icon name={levelIcon(a.level)} size={22} color="var(--c)" />
         <div class="grow">
-          <h2>{hist.summary}</h2>
-          <p>{t('A reading is saved each time health is read here, at most once an hour unless something changed. Reading SMART needs administrator rights.')}</p>
+          <h2>{sentence(a.advice || a.fact)}</h2>
+          {#if a.advice}<p>{a.fact}</p>{/if}
+          {#each hist.alerts.slice(1) as b}<p class="also"><span class="dot" style:--c={statusColor(b.level)}></span>{b.text}</p>{/each}
         </div>
-        <button onclick={again}><Icon name="ARROW_CLOCKWISE" /> {t('Read again')}</button>
-      </div>
-      {#if hist.count >= 2 && !hist.alerts.length}<Callout color={GREEN} icon="SHIELD_CHECK" title={t('No worrying trends: error counters are flat.')} />{/if}
-      {#each hist.alerts as a}<Callout color={statusColor(a.level)} icon={levelIcon(a.level)} title={a.text} />{/each}
-    </section>
-
-    {#if hist.series.length}
-      <div class="card chart">
-        <div class="row">
-          <span class="label">{t('Show')}</span>
-          <div class="chips">
-            {#each hist.series as s, i}<button class="chip" class:on={metric === i} onclick={() => (metric = i)}>{s.label}</button>{/each}
-          </div>
-        </div>
-        <LineChart series={hist.series[metric]} />
-      </div>
+        {#if a.level === 'failing'}<button class="primary" onclick={() => app.open('recover', 'image')}>{t('Image disk')}</button>{/if}
+      </section>
+    {:else if hist.count >= 2}
+      <Callout color={GREEN} icon="SHIELD_CHECK" title={t('No worrying trends: error counters are flat.')} />
     {/if}
 
-    <div class="cols">
-      {#if hist.latest.length}
-        <section class="section">
-          <div class="section-head"><h2>{t('Latest readings')}</h2></div>
-          <div class="card flush">
-            <table class="data">
-              <thead><tr><th>{t('When (UTC)')}</th><th>{t('Status')}</th><th class="num">{t('Temperature')}</th><th class="num">{t('Power-on hours')}</th></tr></thead>
-              <tbody>
-                {#each hist.latest as r}
-                  <tr><td>{r.when}</td><td style:color={statusColor(r.status)}>{r.status_text}</td><td class="num">{r.temp != null ? `${r.temp} °C` : '—'}</td><td class="num">{r.hours ?? '—'}</td></tr>
-                {/each}
-              </tbody>
-            </table>
+    {#if shown}
+      <section class="block">
+        <div class="bhead">
+          <h2>{shown.label}</h2>
+          {#if shown.points.length}<span class="now" class:bad={shownBad}>{shown.points[shown.points.length - 1][2]}</span>{/if}
+          <span class="grow"></span>
+          <div class="picks">
+            {#each hist.series as s, i}<button class="plain" aria-pressed={metric === i} class:on={metric === i} onclick={() => (metric = i)}>{s.label}</button>{/each}
           </div>
-        </section>
+        </div>
+        <LineChart series={shown} bad={shownBad} />
+      </section>
+    {/if}
+
+    <section class="block">
+      <div class="bhead">
+        <h2>{t('Latest readings')}</h2>
+        <span class="weak small">{hist.summary}</span>
+        <span class="grow"></span>
+        <button onclick={again}><Icon name="ARROW_CLOCKWISE" /> {t('Read again')}</button>
+      </div>
+      {#if hist.latest.length}
+        <table class="data flat">
+          <thead><tr><th>{t('When (UTC)')}</th><th>{t('Status')}</th><th class="num">{t('Temperature')}</th><th class="num">{t('Power-on hours')}</th>{#if extra}<th class="num">{extra.label}</th>{/if}</tr></thead>
+          <tbody>
+            {#each hist.latest as r}
+              <tr><td class="mono">{r.when}</td><td><span class="dot" style:--c={statusColor(r.status)}></span>&ensp;{r.status_text}</td><td class="num">{r.temp != null ? `${r.temp} °C` : '—'}</td><td class="num">{r.hours ?? '—'}</td>{#if extra}<td class="num">{extra.points.find((p) => p[0] === r.t)?.[2] ?? '—'}</td>{/if}</tr>
+            {/each}
+          </tbody>
+        </table>
       {/if}
-      <section class="section">
-        <div class="section-head"><h2>{t('Automatic checks')}</h2></div>
-        <div class="card stack auto">
+      <p class="weak small">{t('A reading is saved each time health is read here, at most once an hour unless something changed. Reading SMART needs administrator rights.')}</p>
+    </section>
+
+      <section class="block">
+        <div class="bhead"><h2>{t('Automatic checks')}</h2></div>
+        <div class="stack">
           <div class="row nowrap">
             <Icon name="CLOCK_COUNTER_CLOCKWISE" size={22} color={hist.auto_on ? GREEN : 'var(--weak)'} />
             <span class="weak">{hist.auto_text}</span>
@@ -232,7 +248,6 @@
           {#if autoMsg}<p style:color={autoMsg[0] ? GREEN : YELLOW}>{autoMsg[1]}</p>{/if}
         </div>
       </section>
-    </div>
   {:else}
     <div class="empty"><span class="spin"></span></div>
   {/if}
@@ -327,7 +342,7 @@
   .badge {
     width: 56px;
     height: 56px;
-    border-radius: 16px;
+    border-radius: var(--radius);
     display: grid;
     place-items: center;
     background: color-mix(in srgb, var(--c) 16%, transparent);
@@ -377,22 +392,92 @@
     font-weight: 500;
     word-break: break-word;
   }
-  .chart {
-    margin-bottom: 18px;
+  .alert {
     display: flex;
-    flex-direction: column;
-    gap: 12px;
+    gap: 13px;
+    align-items: center;
+    padding: 12px 16px;
+    margin-bottom: 16px;
+    background: color-mix(in srgb, var(--c) 10%, var(--bg));
+    border: 1px solid color-mix(in srgb, var(--c) 30%, var(--bg));
+    border-left: 3px solid var(--c);
+    border-radius: var(--radius);
   }
-  .cols {
-    display: grid;
-    grid-template-columns: minmax(0, 1.4fr) minmax(260px, 1fr);
-    gap: 20px;
-    align-items: start;
+  .alert > :global(.ph) {
+    align-self: flex-start;
   }
-  @container (max-width: 760px) {
-    .cols {
-      grid-template-columns: 1fr;
-    }
+  .alert h2 {
+    font-size: 14.5px;
+    font-weight: 650;
+  }
+  .alert .also {
+    color: var(--weak);
+    font-size: var(--fs-sm);
+    margin-top: 3px;
+  }
+  .also .dot {
+    width: 6px;
+    height: 6px;
+    margin-right: 7px;
+    vertical-align: 1px;
+  }
+  /* A flat block: a rule above it instead of a box around it. */
+  .block {
+    border-top: 1px solid var(--border);
+    padding-top: 12px;
+    margin-bottom: 18px;
+  }
+  .bhead {
+    display: flex;
+    align-items: baseline;
+    gap: 4px 10px;
+    flex-wrap: wrap;
+    margin-bottom: 8px;
+  }
+  .bhead h2 {
+    font-size: 14.5px;
+    font-weight: 650;
+  }
+  .now {
+    font: 600 20px/1 var(--mono);
+  }
+  .now.bad {
+    color: var(--red);
+  }
+  .picks {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 14px;
+  }
+  .picks button {
+    font-size: var(--fs-sm);
+    padding: 2px 0;
+    border: none;
+    border-bottom: 2px solid transparent;
+    border-radius: 0;
+  }
+  .picks button:hover {
+    background: none;
+  }
+  .picks button.on {
+    color: var(--text);
+    font-weight: 600;
+    border-bottom-color: var(--accent);
+  }
+  .flat th {
+    background: none;
+    border-bottom-color: var(--border);
+  }
+  .flat th:first-child,
+  .flat td:first-child {
+    padding-left: 0;
+  }
+  .flat th:last-child,
+  .flat td:last-child {
+    padding-right: 0;
+  }
+  .flat + p {
+    margin-top: 8px;
   }
   .grid {
     display: grid;
@@ -411,7 +496,7 @@
   .seg {
     flex-basis: 0;
     min-width: 6px;
-    border-radius: 7px;
+    border-radius: var(--radius);
     background: var(--c);
     display: flex;
     align-items: center;

@@ -73,7 +73,7 @@ class AppState {
   /** Health per drive name; a string is the error. */
   health = $state<Record<string, Health | string>>({});
   jobs = $state<Job[]>([]);
-  theme = $state('aurora');
+  theme = $state('instrument');
   /** The sub-page shown on each page (SUBS); kept when switching drives. */
   subs = $state<Record<string, string>>({});
   /** Bumped by go(), so the page opens again on its sub-page. */

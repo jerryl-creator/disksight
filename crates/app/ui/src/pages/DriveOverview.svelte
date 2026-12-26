@@ -197,7 +197,7 @@
   .sw {
     width: 10px;
     height: 10px;
-    border-radius: 3px;
+    border-radius: 1px;
     flex: none;
   }
   .use {
@@ -232,7 +232,7 @@
   .ico {
     width: 38px;
     height: 38px;
-    border-radius: 10px;
+    border-radius: var(--radius);
     background: var(--accent-soft);
     display: grid;
     place-items: center;

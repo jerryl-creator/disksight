@@ -232,7 +232,8 @@ sh packaging/test-ntfs-real.sh
 In the desktop app, **Ctrl+K** opens a search: type part of a name to go to
 a drive, a page or Settings.
 
-Settings (bottom left in the desktop app): 11 themes (Aurora, Midnight,
+Settings (bottom left in the desktop app): 12 themes (Instrument, the
+default, Aurora, Midnight,
 Graphite, Frost, Ocean, Forest, Ember, Paper, Sand, Mint, High contrast)
 and the language: English, Simplified Chinese (简体中文), Traditional
 Chinese (繁體中文) or Malay (Bahasa Melayu). It follows the system
