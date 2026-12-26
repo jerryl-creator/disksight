@@ -197,6 +197,14 @@
   const closeable = $derived(dlg?.d !== 'growing' && !busy);
   const formTitle = (f: Form) =>
     f.kind === 'new' ? t('New partition') : f.kind === 'grow' ? tf('Grow partition #{n}', f.row.number) : f.kind === 'rename' ? tf('Rename partition #{n}', f.row.number) : tf('Type of partition #{n}', f.row.number);
+  const dlgTitle = (d: Dlg) =>
+    d.d === 'form' ? formTitle(d.f)
+    : d.d === 'newtable' ? t('New partition table')
+    : d.d === 'write' ? t('Write partition table?')
+    : d.d === 'restorePath' ? t('Restore backup')
+    : d.d === 'restore' ? t('Restore partition table?')
+    : d.d === 'growing' ? t('Growing the filesystem')
+    : d.title;
 </script>
 
 <div class="source">
@@ -302,10 +310,9 @@
 {/if}
 
 {#if dlg}
-  <Dialog width={dlg.d === 'write' || dlg.d === 'restore' ? 640 : 500} onclose={() => closeable && (dlg = null)}>
+  <Dialog title={dlgTitle(dlg)} width={dlg.d === 'write' || dlg.d === 'restore' ? 640 : 500} onclose={() => closeable && (dlg = null)}>
     {#if dlg.d === 'form'}
       {@const f = dlg.f}
-      <h2>{formTitle(f)}</h2>
       {#if f.kind === 'new'}<p class="weak">{f.row.free_hint}</p>{/if}
       {#if f.kind === 'grow'}<p class="weak">{f.row.grow_hint}</p>{/if}
       <div class="grid">
@@ -318,51 +325,45 @@
       </div>
       {#if f.error}<p class="err">{f.error}</p>{/if}
       <div class="row end">
-        <button class="primary" onclick={() => submit(f)}>{t('Queue change (dry run)')}</button>
         <button onclick={() => (dlg = null)}>{t('Cancel')}</button>
+        <button class="primary" onclick={() => submit(f)}>{t('Queue change (dry run)')}</button>
       </div>
     {:else if dlg.d === 'newtable'}
-      <h2>{t('New partition table')}</h2>
       <p>{t('Replaces the table with a new, empty one. Data stays on the disk, but no partition will be listed any more.')}</p>
       <p class="weak">{t('This is only queued; nothing is written until you review and confirm.')}</p>
       <div class="row end">
+        <button onclick={() => (dlg = null)}>{t('Cancel')}</button>
         <button onclick={() => ((dlg = null), push({ kind: 'new_table', gpt: true }))}>{t('GPT (recommended)')}</button>
         <button onclick={() => ((dlg = null), push({ kind: 'new_table', gpt: false }))}>{t('MBR (old BIOS, ≤ 2 TiB)')}</button>
-        <button onclick={() => (dlg = null)}>{t('Cancel')}</button>
       </div>
     {:else if dlg.d === 'write'}
       {@const plan = dlg.plan}
-      <h2>{t('Write partition table?')}</h2>
       <Lines text={plan.text} />
       <div class="row end">
-        <button class="destructive" disabled={!plan.ok || busy} onclick={() => write(plan)}>{busy ? t('Writing…') : t('Write now')}</button>
         <button disabled={busy} onclick={() => (dlg = null)}>{t('Cancel')}</button>
+        <button class="destructive" disabled={!plan.ok || busy} onclick={() => write(plan)}>{busy ? t('Writing…') : t('Write now')}</button>
       </div>
     {:else if dlg.d === 'restorePath'}
       {@const r = dlg}
-      <h2>{t('Restore backup')}</h2>
       <p>{t('Backup file (.ptbak) to restore onto the current disk or image:')}</p>
       <input type="text" class="wide" bind:value={r.text} />
       {#if r.error}<p class="err">{r.error}</p>{/if}
       <div class="row end">
-        <button class="primary" onclick={() => restorePreview(r.text)}>{t('Preview (dry run)')}</button>
         <button onclick={() => (dlg = null)}>{t('Cancel')}</button>
+        <button class="primary" onclick={() => restorePreview(r.text)}>{t('Preview (dry run)')}</button>
       </div>
     {:else if dlg.d === 'restore'}
       {@const plan = dlg.plan}
-      <h2>{t('Restore partition table?')}</h2>
       <Lines text={plan.text} />
       <div class="row end">
-        <button class="destructive" disabled={!plan.ok || busy} onclick={() => restore(plan)}>{t('Restore now')}</button>
         <button disabled={busy} onclick={() => (dlg = null)}>{t('Cancel')}</button>
+        <button class="destructive" disabled={!plan.ok || busy} onclick={() => restore(plan)}>{t('Restore now')}</button>
       </div>
     {:else if dlg.d === 'growing'}
-      <h2>{t('Growing the filesystem')}</h2>
       <Lines text={dlg.text} />
       <p class="row"><span class="spin"></span> {dlg.note}</p>
       <p class="weak">{t('Do not unplug the disk or turn off the computer.')}</p>
     {:else}
-      <h2>{dlg.title}</h2>
       <Lines text={dlg.text} bad={dlg.bad} />
       <div class="row end"><button class="primary" onclick={() => (dlg = null)}>OK</button></div>
     {/if}

@@ -6,6 +6,15 @@ follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+- Dialogs, right-click menus and the settings pop-up now use the Bits UI
+  library. Tab stays inside an open dialog instead of reaching the page
+  behind it, and focus goes back to where it was afterwards. Right-click
+  menus work with the arrow keys, Enter, or by typing an item's first
+  letter.
+- Dialogs start on Cancel or the first field, never on the button that
+  writes to a disk. In Partitions, Cancel is now on the left.
+
 ## [0.12.0] - 2026-12-26
 
 ### Added

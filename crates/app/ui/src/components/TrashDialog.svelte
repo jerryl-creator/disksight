@@ -11,8 +11,7 @@
   const total = $derived(ok.reduce((a, p) => a + p.size, 0));
 </script>
 
-<Dialog onclose={() => !space.trashing && (space.confirm = null)}>
-  <h2><Icon name="TRASH" size={22} color="var(--red)" /> {t('Move to trash')}</h2>
+<Dialog title={t('Move to trash')} icon="TRASH" color="var(--red)" onclose={() => !space.trashing && (space.confirm = null)}>
   {#if !c.result}
     <p class="weak">{t('Items go to the trash, so they can be restored from there.')}</p>
     {#if c.plans[0]?.note}<p class="note small">{c.plans[0].note}</p>{/if}
@@ -40,13 +39,6 @@
 </Dialog>
 
 <style>
-  h2 {
-    display: flex;
-    gap: 10px;
-    align-items: center;
-    margin: 0 0 6px;
-    font-size: 19px;
-  }
   ul {
     list-style: none;
     padding: 0;

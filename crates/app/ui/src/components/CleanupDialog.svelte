@@ -16,8 +16,7 @@
   }
 </script>
 
-<Dialog onclose={() => (space.cleanupOpen = false)} width={720}>
-  <h2><Icon name="BROOM" size={22} color="var(--accent)" /> {t('Cleanup suggestions')}</h2>
+<Dialog title={t('Cleanup suggestions')} icon="BROOM" color="var(--accent)" onclose={() => (space.cleanupOpen = false)} width={720}>
   <p class="weak">{t('Caches, temp files, build output and old downloads. Selected items are moved to the trash, so they can be restored.')}</p>
   <div class="list">
     {#each space.suggestions as s, i}
@@ -39,13 +38,6 @@
 </Dialog>
 
 <style>
-  h2 {
-    display: flex;
-    gap: 10px;
-    align-items: center;
-    margin: 0 0 6px;
-    font-size: 19px;
-  }
   .list {
     display: flex;
     flex-direction: column;

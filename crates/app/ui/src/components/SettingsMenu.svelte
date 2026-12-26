@@ -3,54 +3,54 @@
   import { app } from '../lib/state.svelte';
   import { t } from '../lib/i18n';
   import { update } from '../lib/update.svelte';
+  import { Popover } from 'bits-ui';
   import Icon from './Icon.svelte';
 
   const THEMES = ['aurora', 'midnight', 'graphite', 'ocean', 'forest', 'ember', 'frost', 'sand', 'mint', 'paper', 'high-contrast'];
   const label = (s: string) => s.replace(/-/g, ' ').replace(/^./, (c) => c.toUpperCase());
-
-  function toggle(e: MouseEvent) {
-    e.stopPropagation();
-    app.settingsOpen = !app.settingsOpen;
-  }
 </script>
 
-<svelte:window onclick={() => (app.settingsOpen = false)} onkeydown={(e) => e.key === 'Escape' && (app.settingsOpen = false)} />
+<Popover.Root bind:open={app.settingsOpen}>
+  <Popover.Trigger>
+    {#snippet child({ props })}
+      <button {...props} class="ghost gear" class:on={app.settingsOpen}><Icon name="GEAR_SIX" size={16} /> {t('Settings')}</button>
+    {/snippet}
+  </Popover.Trigger>
+  <Popover.Portal>
+    <Popover.Content side="top" align="start" sideOffset={8} collisionPadding={8} aria-label={t('Settings')}>
+      {#snippet child({ props, wrapperProps })}
+        <div {...wrapperProps}>
+          <div {...props} class="pop">
+            <span class="label"><Icon name="PALETTE" size={12} /> {t('Theme')}</span>
+            <div class="themes">
+              {#each THEMES as th}
+                <button class="swatch" class:on={app.theme === th} data-theme={th} title={label(th)} onclick={() => app.setTheme(th)}>
+                  <span class="chip-bg"><i style:background="var(--accent)"></i><i style:background="var(--cat-1)"></i></span>
+                  <span class="small">{label(th)}</span>
+                </button>
+              {/each}
+            </div>
 
-<div class="wrap">
-  <button class="ghost gear" class:on={app.settingsOpen} title={t('Settings')} onclick={toggle}><Icon name="GEAR_SIX" size={16} /> {t('Settings')}</button>
-  {#if app.settingsOpen}
-    <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-    <div class="pop" onclick={(e) => e.stopPropagation()}>
-      <span class="label"><Icon name="PALETTE" size={12} /> {t('Theme')}</span>
-      <div class="themes">
-        {#each THEMES as th}
-          <button class="swatch" class:on={app.theme === th} data-theme={th} title={label(th)} onclick={() => app.setTheme(th)}>
-            <span class="chip-bg"><i style:background="var(--accent)"></i><i style:background="var(--cat-1)"></i></span>
-            <span class="small">{label(th)}</span>
-          </button>
-        {/each}
-      </div>
+            <span class="label">{t('Language')}</span>
+            <div class="langs">
+              {#each app.info?.langs ?? [] as [code, name]}
+                <button class="chip" class:on={app.info?.lang === code} onclick={() => app.setLanguage(code)}>{name}</button>
+              {/each}
+            </div>
 
-      <span class="label">{t('Language')}</span>
-      <div class="langs">
-        {#each app.info?.langs ?? [] as [code, name]}
-          <button class="chip" class:on={app.info?.lang === code} onclick={() => app.setLanguage(code)}>{name}</button>
-        {/each}
-      </div>
+            <span class="label">{t('Updates')}</span>
+            <label class="row nowrap small"><input type="checkbox" checked={update.on} onchange={(e) => update.set(e.currentTarget.checked)} /> {t('Tell me about new versions')}</label>
+            <p class="weak xsmall">{t('Asks GitHub for the latest version number, at most once a day. Nothing about your drives is sent, and nothing is installed.')}</p>
 
-      <span class="label">{t('Updates')}</span>
-      <label class="row nowrap small"><input type="checkbox" checked={update.on} onchange={(e) => update.set(e.currentTarget.checked)} /> {t('Tell me about new versions')}</label>
-      <p class="weak xsmall">{t('Asks GitHub for the latest version number, at most once a day. Nothing about your drives is sent, and nothing is installed.')}</p>
-
-      <p class="weak xsmall ver">DiskSight {app.info?.version}</p>
-    </div>
-  {/if}
-</div>
+            <p class="weak xsmall ver">DiskSight {app.info?.version}</p>
+          </div>
+        </div>
+      {/snippet}
+    </Popover.Content>
+  </Popover.Portal>
+</Popover.Root>
 
 <style>
-  .wrap {
-    position: relative;
-  }
   .gear {
     width: 100%;
     justify-content: flex-start;
@@ -60,10 +60,8 @@
     background: var(--accent-soft);
   }
   .pop {
-    position: absolute;
-    left: 0;
-    bottom: calc(100% + 8px);
     z-index: 40;
+    outline: none;
     width: 340px;
     background: var(--card);
     border: 1px solid var(--border);

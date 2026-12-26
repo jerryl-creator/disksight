@@ -4,7 +4,6 @@
   import { app } from '../lib/state.svelte';
   import { t } from '../lib/i18n';
   import Dialog from './Dialog.svelte';
-  import Icon from './Icon.svelte';
 
   let stopping = $state(false);
   let slow = $state(false);
@@ -17,8 +16,7 @@
   }
 </script>
 
-<Dialog width={480} onclose={() => !stopping && (app.closing = null)}>
-  <h2><Icon name="WARNING" size={22} color="var(--yellow)" /> {t('Still running')}</h2>
+<Dialog title={t('Still running')} icon="WARNING" color="var(--yellow)" width={480} onclose={() => !stopping && (app.closing = null)}>
   <ul>
     {#each app.closing ?? [] as j}<li>{j}</li>{/each}
   </ul>
@@ -38,13 +36,6 @@
 </Dialog>
 
 <style>
-  h2 {
-    display: flex;
-    gap: 10px;
-    align-items: center;
-    margin: 0 0 6px;
-    font-size: 19px;
-  }
   ul {
     margin: 12px 0;
     padding-left: 20px;
