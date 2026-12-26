@@ -9,6 +9,9 @@
   import JobTray from './components/JobTray.svelte';
   import Menu from './components/Menu.svelte';
   import CloseDialog from './components/CloseDialog.svelte';
+  import Toasts from './components/Toasts.svelte';
+  import Palette from './components/Palette.svelte';
+  import { pageOpened } from './lib/notify';
   import DriveOverview from './pages/DriveOverview.svelte';
   import AllDrives from './pages/AllDrives.svelte';
   import Space from './pages/Space.svelte';
@@ -21,12 +24,27 @@
     app.start();
   });
 
+  $effect(() => pageOpened(app.pageKey()));
+
+  /** Ctrl+K opens the search, unless a dialog or menu waits for an answer. */
+  function keys(e: KeyboardEvent) {
+    if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || (e.key.toLowerCase() !== 'k' && e.code !== 'KeyK')) return;
+    e.preventDefault();
+    if (app.paletteOpen) app.paletteOpen = false;
+    else if (!document.querySelector('[data-dialog-content], [role=menu]')) {
+      app.settingsOpen = false;
+      app.paletteOpen = true;
+    }
+  }
+
   // Pages that fill the pane (maps, lists) rather than read as a column.
   const files = $derived(app.place === 'drive' && app.tab === 'recover' && app.subOf('recover') === 'files');
   const wide = $derived(app.place === 'folders' || (app.place === 'drive' && app.tab === 'space') || files);
   // Recover files has its own preview pane; All drives has nothing to inspect.
   const inspector = $derived(app.inspectorOpen && app.place !== 'all' && !files);
 </script>
+
+<svelte:window onkeydown={keys} />
 
 {#key app.langGen}
   <div class="shell">
@@ -67,6 +85,8 @@
     {#if inspector}<Inspector />{/if}
   </div>
   <Menu />
+  <Palette />
+  <Toasts />
   {#if app.closing}<CloseDialog />{/if}
 {/key}
 

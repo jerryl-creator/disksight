@@ -1,5 +1,8 @@
 // State of the Space page: the scan, the folder being looked at and the
 // selection. The tree itself stays on the Rust side.
+import { human } from './format';
+import { t, tf } from './i18n';
+import { failed, worked } from './notify';
 import { spaceApi, type Folder, type ScanStatus, type Suggestion, type TrashPlan } from './api';
 
 export type View = 'treemap' | 'list' | 'files';
@@ -128,13 +131,17 @@ class SpaceState {
   }
 
   reveal(path: number[]) {
-    spaceApi.reveal(path).catch((e) => (this.error = String(e)));
+    spaceApi.reveal(path).catch(failed(t('Could not open the file manager')));
   }
 
   async askTrash(items: number[][]) {
     if (!items.length) return;
-    const [generation, plans] = await spaceApi.trashPlan(items);
-    this.confirm = { generation, plans, result: null };
+    try {
+      const [generation, plans] = await spaceApi.trashPlan(items);
+      this.confirm = { generation, plans, result: null };
+    } catch (e) {
+      failed(t('Move to trash'))(e);
+    }
   }
 
   async doTrash() {
@@ -150,6 +157,12 @@ class SpaceState {
       c.result = [`✗ ${e}`];
     }
     this.trashing = false;
+    // All fine: no second dialog to close, just a word that it's done.
+    if (c.result.length && c.result.every((l) => l.startsWith('✓ '))) {
+      this.confirm = null;
+      const size = c.plans.filter((p) => !p.problems.length).reduce((a, p) => a + p.size, 0);
+      worked(t('Moved to the trash'), tf('{} items · {}', ok.length, human(size)));
+    }
     this.selected = [];
     this.seen = -1;
     this.poll();

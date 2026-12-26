@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { failed } from '../../lib/notify';
   import { onDestroy } from 'svelte';
   import { recApi } from '../../lib/api';
   import { GREEN, RED } from '../../lib/format';
@@ -50,7 +51,7 @@
   </div>
   {#if saved}
     <Callout color={GREEN} icon="CHECK_CIRCLE" title={t('Report saved')} body={saved}>
-      <button onclick={() => recApi.revealFile(saved!)}><Icon name="FOLDER_OPEN" /> {t('Show in file manager')}</button>
+      <button onclick={() => recApi.revealFile(saved!).catch(failed(t('Could not open the file manager')))}><Icon name="FOLDER_OPEN" /> {t('Show in file manager')}</button>
     </Callout>
   {/if}
   {#if error}<Callout color={RED} icon="X_CIRCLE" title={t("Couldn't create the report")} body={error} />{/if}

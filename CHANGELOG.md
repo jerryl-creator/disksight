@@ -6,6 +6,13 @@ follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- **Search with Ctrl+K**: type part of a name to go to a drive, a page or
+  Settings. English page names work in every language.
+- **A message in the corner when a job ends while you are on another
+  page**, saying how it went, with a button to its page. Bad news stays
+  until you close it or open the page.
+
 ### Changed
 - Dialogs, right-click menus and the settings pop-up now use the Bits UI
   library. Tab stays inside an open dialog instead of reaching the page
@@ -14,6 +21,12 @@ follow [Semantic Versioning](https://semver.org/).
   letter.
 - Dialogs start on Cancel or the first field, never on the button that
   writes to a disk. In Partitions, Cancel is now on the left.
+- When everything was moved to the trash, a short message says so instead
+  of a second dialog. A problem is still listed in the dialog.
+
+### Fixed
+- When the file manager could not be opened from a saved report or
+  recovered files, nothing was shown.
 
 ## [0.12.0] - 2026-12-26
 

@@ -5,6 +5,7 @@ import { listen } from '@tauri-apps/api/event';
 import { api, type Drive, type Health, type Info, type Job } from './api';
 import { setTable } from './i18n';
 import { space } from './space.svelte';
+import { jobEnded } from './notify';
 
 const TABS: Tab[] = ['overview', 'space', 'health', 'tests', 'partitions', 'recover'];
 
@@ -79,6 +80,8 @@ class AppState {
   navGen = $state(0);
   /** The settings pop-over. */
   settingsOpen = $state(false);
+  /** The Ctrl+K search. */
+  paletteOpen = $state(false);
   /** The selected item, shown in the inspector; null shows the drive. */
   inspect = $state<Inspect | null>(null);
   /** Whether the inspector pane is shown. */
@@ -174,13 +177,39 @@ class AppState {
       const key = JSON.stringify(jobs);
       if (key !== this.jobsKey) {
         this.jobsKey = key;
+        const gone = this.jobs.filter((j) => !jobs.some((x) => x.id === j.id));
         this.jobs = jobs;
+        for (const j of gone) jobEnded(j, () => !!this.closing || this.pageKey() === j.page, () => this.showJob(j.page));
       }
     } catch {
       again = true;
     }
     clearTimeout(this.jobsTimer);
     if (again || this.jobs.length) this.jobsTimer = setTimeout(() => this.pollJobs(), 400);
+  }
+
+  /** Reads the drives and their health again. */
+  async refresh() {
+    await this.loadDrives();
+    for (const d of this.drives) this.loadHealth(d.name, true);
+  }
+
+  /** The page shown, as jobs name it; a folder scan's is "space" too. */
+  pageKey(): string {
+    return this.place === 'folders' ? 'space' : this.here();
+  }
+
+  /** Opens the page of a finished job: a folder scan where it was started,
+   *  since another drive's Space page would scan that drive instead. */
+  private showJob(page: string) {
+    // An open dialog must be answered first.
+    if (document.querySelector('[data-dialog-content]')) return;
+    if (page === 'space') {
+      const i = this.drives.findIndex((d) => d.name === space.scannedFor);
+      if (i < 0) return this.openPlace('folders');
+      this.sel = i;
+    }
+    this.go(page);
   }
 
   pickDrive(i: number) {

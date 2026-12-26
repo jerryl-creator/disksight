@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { failed } from '../../lib/notify';
   import { poller, changed, latest } from '../../lib/poll';
   // Recover files: pick a drive, find files (file list or content search),
   // tick them, save them to a different drive. The source is only read.
@@ -500,7 +501,7 @@
     {#if st.result && !st.selected && !st.copying}
       <Callout color={st.result.ok ? GREEN : YELLOW} icon={st.result.ok ? 'CHECK_CIRCLE' : 'WARNING'} title={st.result.title} body={st.result.body}>
         <button onclick={() => filesApi.clearResult()}>{t('Recover more')}</button>
-        {#if st.result.dest}<button onclick={() => recApi.revealFile(st!.result!.dest!)}><Icon name="FOLDER_OPEN" /> {t('Open folder')}</button>{/if}
+        {#if st.result.dest}<button onclick={() => recApi.revealFile(st!.result!.dest!).catch(failed(t('Could not open the file manager')))}><Icon name="FOLDER_OPEN" /> {t('Open folder')}</button>{/if}
       </Callout>
     {:else}
       <div class="row">

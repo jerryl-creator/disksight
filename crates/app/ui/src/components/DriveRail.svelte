@@ -18,9 +18,6 @@
     const h = app.health[name];
     return typeof h === 'object' ? h.status_text : h ? t('Health needs admin') : t('Reading health…');
   };
-  function refresh() {
-    app.loadDrives().then(() => app.drives.forEach((x) => app.loadHealth(x.name, true)));
-  }
 </script>
 
 <nav class="rail">
@@ -28,10 +25,11 @@
     <span class="mark"><Icon name="HARD_DRIVES" size={16} color="white" /></span>
     <strong>DiskSight</strong>
   </div>
+  <button class="find" onclick={() => (app.paletteOpen = true)}><Icon name="MAGNIFYING_GLASS" size={14} /> {t('Search')}<span class="grow"></span><kbd>Ctrl K</kbd></button>
 
   <div class="head">
     <span class="label">{t('Drives')}</span>
-    <button class="plain" title={t('Refresh')} onclick={refresh}><Icon name="ARROW_CLOCKWISE" size={13} /></button>
+    <button class="plain" title={t('Refresh')} onclick={() => app.refresh()}><Icon name="ARROW_CLOCKWISE" size={13} /></button>
   </div>
   <div class="drives scroll">
     {#each app.drives as d, i (d.name)}
@@ -98,6 +96,18 @@
     display: grid;
     place-items: center;
     background: linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent) 55%, var(--cat-1)));
+  }
+  .find {
+    margin: 0 4px 2px;
+    color: var(--weak);
+    background: var(--bg);
+  }
+  kbd {
+    font: inherit;
+    font-size: var(--fs-xs);
+    padding: 0 5px;
+    border: 1px solid var(--line);
+    border-radius: 4px;
   }
   .head {
     display: flex;

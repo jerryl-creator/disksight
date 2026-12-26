@@ -24,7 +24,8 @@
     <Dialog.Overlay>
       {#snippet child({ props })}<div {...props} class="back"></div>{/snippet}
     </Dialog.Overlay>
-    <Dialog.Content>
+    <!-- Answering a corner message doesn't close the dialog. -->
+    <Dialog.Content onInteractOutside={(e) => (e.target as Element | null)?.closest?.('[data-sonner-toaster]') && e.preventDefault()}>
       {#snippet child({ props })}
         <div {...props} class="dialog card" style:width="{width}px">
           <Dialog.Title level={2}>

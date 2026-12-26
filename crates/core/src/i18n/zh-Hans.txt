@@ -4543,3 +4543,27 @@
 
 = DiskSight is running as administrator: this goes to the administrator's (root's) trash, not to yours. To have it in your own trash, start DiskSight normally.
 > DiskSight 正以管理员身份运行：这些内容会进入管理员（root）的回收站，而不是你的回收站。若要放进自己的回收站，请以普通方式启动 DiskSight。
+
+= {} items · {}
+> {} 项 · {}
+
+= Messages
+> 消息
+
+= Moved to the trash
+> 已移到回收站
+
+= Up
+> 向上
+
+= Search
+> 搜索
+
+= Could not open the file manager
+> 无法打开文件管理器
+
+= Go to a drive or page…
+> 转到驱动器或页面…
+
+= Pages of {}
+> {} 的页面

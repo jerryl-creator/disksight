@@ -4543,3 +4543,27 @@
 
 = DiskSight is running as administrator: this goes to the administrator's (root's) trash, not to yours. To have it in your own trash, start DiskSight normally.
 > DiskSight sedang berjalan sebagai pentadbir: ini masuk ke tong sampah pentadbir (root), bukan tong sampah anda. Untuk menyimpannya dalam tong sampah anda sendiri, mulakan DiskSight seperti biasa.
+
+= {} items · {}
+> {} item · {}
+
+= Messages
+> Mesej
+
+= Moved to the trash
+> Dialihkan ke tong sampah
+
+= Up
+> Naik
+
+= Search
+> Cari
+
+= Could not open the file manager
+> Tidak dapat membuka pengurus fail
+
+= Go to a drive or page…
+> Pergi ke pemacu atau halaman…
+
+= Pages of {}
+> Halaman {}

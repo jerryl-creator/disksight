@@ -10,7 +10,8 @@
   },
   "dependencies": {
     "@tauri-apps/api": "^2",
-    "bits-ui": "^2.24.3"
+    "bits-ui": "^2.24.3",
+    "svelte-sonner": "^1.2.3"
   },
   "devDependencies": {
     "@sveltejs/vite-plugin-svelte": "^7",

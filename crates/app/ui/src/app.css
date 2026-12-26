@@ -551,6 +551,54 @@ table.data .num {
   vertical-align: -1px;
 }
 
+/* ---- corner messages (svelte-sonner), in the theme's colours */
+
+[data-sonner-toaster][data-sonner-toaster] {
+  z-index: 70;
+  font-family: inherit;
+  /* A dialog turns clicks off for the page behind it. */
+  pointer-events: auto;
+}
+
+[data-sonner-toaster] [data-sonner-toast][data-styled='true'] {
+  --normal-bg: var(--card);
+  --normal-border: var(--border);
+  --normal-text: var(--text);
+  padding: 12px 14px;
+  gap: 10px;
+  border-radius: var(--radius-lg);
+  font-size: var(--fs-sm);
+  box-shadow: var(--shadow-pop);
+}
+
+[data-sonner-toaster] [data-sonner-toast][data-styled='true'] [data-content] {
+  min-width: 0;
+}
+
+[data-sonner-toaster] [data-sonner-toast][data-styled='true'] [data-description] {
+  color: var(--weak);
+  overflow-wrap: anywhere;
+}
+
+[data-sonner-toaster] [data-sonner-toast][data-styled='true'] [data-button] {
+  height: 26px;
+  padding: 0 10px;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+/* An open dialog must be answered first, so nothing leads away from it. */
+body:has([data-dialog-content]) [data-sonner-toaster] [data-button] {
+  visibility: hidden;
+}
+
+[data-sonner-toaster] [data-sonner-toast][data-styled='true'] [data-close-button] {
+  min-height: 0;
+  background: var(--card);
+  border-color: var(--border);
+  color: var(--weak);
+}
+
 @media (prefers-reduced-motion: reduce) {
   * {
     transition: none !important;

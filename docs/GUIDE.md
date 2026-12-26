@@ -229,6 +229,9 @@ NTFS reader check against a real NTFS image (needs `ntfs-3g` for `mkntfs`):
 sh packaging/test-ntfs-real.sh
 ```
 
+In the desktop app, **Ctrl+K** opens a search: type part of a name to go to
+a drive, a page or Settings.
+
 Settings (bottom left in the desktop app): 11 themes (Aurora, Midnight,
 Graphite, Frost, Ocean, Forest, Ember, Paper, Sand, Mint, High contrast)
 and the language: English, Simplified Chinese (简体中文), Traditional
