@@ -2,15 +2,15 @@
   // A mounted volume to test on, or any folder typed by hand.
   import type { Vol } from '../lib/api';
   import { t } from '../lib/i18n';
-  let { vols, sel = $bindable(), custom = $bindable(), disabled = false }: { vols: Vol[]; sel: number; custom: string; disabled?: boolean } = $props();
+  let { vols, sel = $bindable(), custom = $bindable(), disabled = false }: { vols: Vol[] | null; sel: number; custom: string; disabled?: boolean } = $props();
 </script>
 
 <div class="pick">
   <label>
     <span>{t('Drive')}</span>
     <select bind:value={sel} {disabled} onchange={() => (custom = '')}>
-      {#if !vols.length}<option value={0}>{t('no mounted drive')}</option>{/if}
-      {#each vols as v, i}<option value={i}>{v.label}</option>{/each}
+      {#if !vols}<option value={0}>{t('Looking for drives…')}</option>{:else if !vols.length}<option value={0}>{t('no mounted drive')}</option>{/if}
+      {#each vols ?? [] as v, i}<option value={i}>{v.label}</option>{/each}
     </select>
   </label>
   <label>

@@ -101,7 +101,7 @@
   .line {
     display: flex;
     justify-content: space-between;
-    font-size: 13px;
+    font-size: var(--fs-sm);
   }
   .meter {
     height: 5px;

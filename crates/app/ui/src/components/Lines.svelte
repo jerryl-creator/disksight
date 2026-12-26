@@ -9,7 +9,7 @@
 
 <style>
   .lines {
-    font-size: 13px;
+    font-size: var(--fs-sm);
     max-height: 360px;
     overflow: auto;
     margin: 8px 0;

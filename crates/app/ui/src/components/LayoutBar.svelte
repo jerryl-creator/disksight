@@ -58,7 +58,7 @@
     align-items: center;
     justify-content: center;
     overflow: hidden;
-    font-size: 12px;
+    font-size: var(--fs-sm);
     color: #0b0b0b;
     font-weight: 500;
     transition: filter 0.15s;

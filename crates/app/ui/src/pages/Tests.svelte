@@ -20,6 +20,7 @@
 
   // ---- shared
   let vols = $state<Vol[]>([]);
+  let volsRead = $state(false);
   let error = $state<string | null>(null);
   let squares = $state(600);
   let vSquares = $state(600);
@@ -45,7 +46,8 @@
   const vRunning = $derived(!!ver && !ver.finished);
 
   async function loadVols() {
-    vols = await testsApi.volumes();
+    vols = await testsApi.volumes().catch((e) => ((error = String(e)), []));
+    volsRead = true;
     // Start on a volume of this drive.
     const i = Math.max(0, vols.findIndex((v) => v.disk === drive.name));
     bVol = vVol = i;
@@ -109,7 +111,7 @@
   const stateColor = (s: string) => (s === 'clean' ? GREEN : s === 'errors' ? RED : s === 'stopped' ? YELLOW : 'var(--text)');
 </script>
 
-{#if error}<Callout color={RED} icon="X_CIRCLE" title={t('Could not start')} body={error} />{/if}
+{#if error}<Callout color={RED} icon="X_CIRCLE" title={volsRead && !vols.length ? t('Could not list the drives') : t('Could not start')} body={error} />{/if}
 
 {#if sub === 'surface'}
   <section class="setup card">
@@ -160,11 +162,11 @@
       <p class="weak small">{t('Measures how fast the drive reads and writes, with a temporary test file. It runs sequential and random reads and writes, bypassing the system cache. Only the test file is written; it is deleted at the end.')}</p>
     </div>
     <div class="opts">
-      <VolPicker {vols} bind:sel={bVol} bind:custom={bCustom} disabled={bRunning} />
+      <VolPicker vols={volsRead ? vols : null} bind:sel={bVol} bind:custom={bCustom} disabled={bRunning} />
       <div class="form">
         <span class="label-cell">{t('Test file size')}</span>
         <div class="chips">
-          {#each SIZES as l, i}<button class="chip" class:on={bSize === i} disabled={bRunning} onclick={() => (bSize = i)}>{l}</button>{/each}
+          {#each SIZES as l, i}<button class="chip" class:on={bSize === i} aria-pressed={bSize === i} disabled={bRunning} onclick={() => (bSize = i)}>{l}</button>{/each}
         </div>
         <span></span><span class="weak xsmall">{t("larger shows when an SSD's fast cache runs out")}</span>
       </div>
@@ -214,11 +216,11 @@
       <p class="weak small">{t('Fills free space with test files, reads everything back and checks every byte. Catches fake-capacity USB sticks and SD cards, bad areas and data that changes after writing. Existing files are not touched; the test files are deleted at the end.')}</p>
     </div>
     <div class="opts">
-      <VolPicker {vols} bind:sel={vVol} bind:custom={vCustom} disabled={vRunning} />
+      <VolPicker vols={volsRead ? vols : null} bind:sel={vVol} bind:custom={vCustom} disabled={vRunning} />
       <div class="form">
         <span class="label-cell">{t('Amount')}</span>
         <div class="row nowrap">
-          <input type="text" class="amount" bind:value={vAmount} disabled={vRunning} placeholder={t('all free space')} />
+          <input type="text" class="amount" aria-label={t('Amount')} bind:value={vAmount} disabled={vRunning} placeholder={t('all free space')} />
           <span class="weak xsmall">{t('e.g. 8G; empty = all free space (a small safety margin is kept)')}</span>
         </div>
         <span></span>

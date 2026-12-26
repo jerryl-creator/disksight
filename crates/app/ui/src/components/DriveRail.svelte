@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { healthIcon, healthText } from '../lib/health';
   // The left pane: every drive with its health and fill, the places that
   // aren't one drive, then settings and who is running the app.
   import { app, title, usage } from '../lib/state.svelte';
@@ -13,10 +14,6 @@
   const statusOf = (name: string) => {
     const h = app.health[name];
     return typeof h === 'object' ? h.status : undefined;
-  };
-  const statusText = (name: string) => {
-    const h = app.health[name];
-    return typeof h === 'object' ? h.status_text : h ? t('Health needs admin') : t('Reading health…');
   };
 </script>
 
@@ -35,12 +32,15 @@
     {#each app.drives as d, i (d.name)}
       {@const u = usage(d)}
       {@const on = app.place === 'drive' && app.sel === i}
-      <button class="drive" class:on onclick={() => app.pickDrive(i)} title={statusText(d.name)}>
+      <button class="drive" class:on onclick={() => app.pickDrive(i)} aria-current={on ? 'page' : undefined} title={`${title(d)}\n${healthText(app.health[d.name])}`}>
         <span class="ico"><Icon name={d.removable ? 'USB' : 'HARD_DRIVE'} size={17} /></span>
         <span class="text">
           <span class="row nowrap">
             <span class="name ell">{title(d)}</span>
-            <span class="dot" style:--c={statusColor(statusOf(d.name))}></span>
+            {#if statusOf(d.name) === 'warning' || statusOf(d.name) === 'failing'}
+              <!-- Told by shape too, not only by colour. -->
+              <span class="flag" role="img" aria-label={healthText(app.health[d.name])}><Icon name={healthIcon(app.health[d.name])} size={13} color={statusColor(statusOf(d.name))} /></span>
+            {:else}<span class="dot" style:--c={statusColor(statusOf(d.name))}></span>{/if}
           </span>
           <span class="meta ell">{d.name} · {human(d.size)}{d.is_system ? ` · ${t('system')}` : ''}</span>
           {#if u.cap > 0}
@@ -49,7 +49,8 @@
         </span>
       </button>
     {/each}
-    {#if app.driveError}<p class="err small">{app.driveError}</p>{/if}
+    {#if !app.drivesRead}<p class="weak small wait"><span class="spin"></span> {t('Reading drives…')}</p>{/if}
+    {#if app.driveError}<p class="err small" role="alert">{app.driveError}</p>{/if}
   </div>
 
   <div class="head"><span class="label">{t('More')}</span></div>
@@ -144,6 +145,9 @@
     border-color: transparent;
     box-shadow: inset 2px 0 var(--accent);
   }
+  .drive.on .meta {
+    color: color-mix(in srgb, var(--weak) 55%, var(--text));
+  }
   .drive.on .ico {
     color: var(--accent);
   }
@@ -200,6 +204,13 @@
     gap: 5px;
     color: var(--weak);
     padding: 0 8px;
+  }
+  .flag {
+    display: grid;
+    flex: none;
+  }
+  .wait {
+    padding: 4px 8px;
   }
   .err {
     color: var(--red);

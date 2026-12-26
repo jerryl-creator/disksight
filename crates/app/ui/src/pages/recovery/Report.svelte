@@ -54,7 +54,7 @@
 <section class="card tool-card">
   <div class="form">
     <span class="label-cell">{t('Save as')}</span>
-    <input type="text" bind:value={path} />
+    <input type="text" aria-label={t('Save as')} bind:value={path} />
     {#if extras.length}<span></span><span class="weak small">{tf('Also includes: {}', extras.join(', '))}</span>{/if}
   </div>
   {#if saved}

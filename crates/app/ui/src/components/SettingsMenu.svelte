@@ -24,7 +24,7 @@
             <span class="label"><Icon name="PALETTE" size={12} /> {t('Theme')}</span>
             <div class="themes">
               {#each THEMES as th}
-                <button class="swatch" class:on={app.theme === th} data-theme={th} title={label(th)} onclick={() => app.setTheme(th)}>
+                <button class="swatch" class:on={app.theme === th} aria-pressed={app.theme === th} data-theme={th} title={label(th)} onclick={() => app.setTheme(th)}>
                   <span class="chip-bg"><i style:background="var(--accent)"></i><i style:background="var(--cat-1)"></i></span>
                   <span class="small">{label(th)}</span>
                 </button>
@@ -34,7 +34,7 @@
             <span class="label">{t('Language')}</span>
             <div class="langs">
               {#each app.info?.langs ?? [] as [code, name]}
-                <button class="chip" class:on={app.info?.lang === code} onclick={() => app.setLanguage(code)}>{name}</button>
+                <button class="chip" class:on={app.info?.lang === code} aria-pressed={app.info?.lang === code} onclick={() => app.setLanguage(code)}>{name}</button>
               {/each}
             </div>
 

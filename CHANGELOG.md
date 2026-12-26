@@ -28,6 +28,15 @@ follow [Semantic Versioning](https://semver.org/).
   letter.
 - Dialogs start on Cancel or the first field, never on the button that
   writes to a disk. In Partitions, Cancel is now on the left.
+- **Small windows work.** Below 1100 pixels wide, Details opens over the
+  page when you pick a row or press its button, instead of squeezing the
+  page until it ran off the side. Esc closes it.
+- Recover files shows its first files without scrolling: the summary and
+  the note about the filesystem are one line each.
+- A drive with a warning has a warning sign in the drive list, not only a
+  coloured square.
+- Table rows can be picked from the keyboard, fields have names for screen
+  readers, and errors are read out.
 - When everything was moved to the trash, a short message says so instead
   of a second dialog. A problem is still listed in the dialog.
 
@@ -37,6 +46,13 @@ follow [Semantic Versioning](https://semver.org/).
 - Main buttons in dark themes had white text on a bright colour. Status
   colours in the light themes are darker, so they can be read.
 - The life bar in Health ignored the status colour.
+- USB drives and virtual disks without health data said "Health needs
+  admin", which would not have helped. They now say there is none.
+- History kept spinning when it could not be read, Partitions stayed
+  blank, and All drives said "0 drive(s)" while still reading. Each now
+  says what is happening, with a button to try again.
+- Lists of drives said none was found while still looking.
+- Small grey, green, yellow and red text was too faint in several themes.
 - When the file manager could not be opened from a saved report or
   recovered files, nothing was shown.
 

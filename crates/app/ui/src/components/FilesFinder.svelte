@@ -46,12 +46,12 @@
 </script>
 
 <div class="bar">
-  <input placeholder={t('Part of a file name')} bind:value={text} />
-  <select bind:value={cat}>
+  <input placeholder={t('Part of a file name')} aria-label={t('Part of a file name')} bind:value={text} />
+  <select aria-label={t('Type')} bind:value={cat}>
     <option value={null}>{t('All types')}</option>
     {#each space.folder?.cat_names ?? [] as n, i}<option value={i}>{n}</option>{/each}
   </select>
-  <select bind:value={age}>
+  <select aria-label={t('Modified')} bind:value={age}>
     {#each ages as [v, l]}<option value={v}>{t(l)}</option>{/each}
   </select>
   {#if checked.length}
@@ -67,7 +67,7 @@
     <tbody>
       {#each found.hits as h (key(h.path))}
         <tr class:sel={checked.includes(key(h.path))} onclick={() => toggle(h.path)}>
-          <td class="ck"><input type="checkbox" checked={checked.includes(key(h.path))} onclick={(e) => e.stopPropagation()} onchange={() => toggle(h.path)} /></td>
+          <td class="ck"><input type="checkbox" checked={checked.includes(key(h.path))} onclick={(e) => e.stopPropagation()} onchange={() => toggle(h.path)} aria-label={h.name} /></td>
           <td class="name"><Icon name="FILE" color="var(--cat-{h.cat})" /> <span title={h.full}>{h.name}</span></td>
           <td class="path weak small" title={h.full}>{h.full}</td>
           <td class="num">{human(h.size)}</td>
@@ -106,7 +106,7 @@
   table {
     width: 100%;
     border-collapse: collapse;
-    font-size: 13.5px;
+    font-size: var(--fs);
     table-layout: fixed;
   }
   td {

@@ -4567,3 +4567,24 @@
 
 = Pages of {}
 > {} 的页面
+
+= Reading drives…
+> 正在读取驱动器…
+
+= Could not list the drives
+> 无法列出驱动器
+
+= No drives found
+> 未找到驱动器
+
+= Connect a drive, then refresh.
+> 请连接驱动器，然后刷新。
+
+= Couldn't read the health history
+> 无法读取健康历史
+
+= Looking for drives…
+> 正在查找驱动器…
+
+= Open the drive in your file manager to mount it, then refresh.
+> 请在文件管理器中打开该驱动器以挂载它，然后刷新。

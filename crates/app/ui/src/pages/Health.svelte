@@ -4,6 +4,8 @@
   import { app } from '../lib/state.svelte';
   import { human, partColor, statusColor, thousands, GREEN, RED, YELLOW } from '../lib/format';
   import { t, tf } from '../lib/i18n';
+  import { noSmart } from '../lib/health';
+  import { pickable } from '../lib/rows';
   import Icon from '../components/Icon.svelte';
   import Callout from '../components/Callout.svelte';
   import AdminButton from '../components/AdminButton.svelte';
@@ -13,6 +15,7 @@
   // Which part shows is picked in the page bar (SMART, History…).
   const sub = $derived(app.subOf('health'));
   let hist = $state<HistoryData | null>(null);
+  let histErr = $state<string | null>(null);
   let metric = $state(0);
   let ident = $state<Identity | string | null>(null);
   let map = $state<StorageMap | string | null>(null);
@@ -22,7 +25,8 @@
   const hh = $derived(typeof h === 'object' ? h : null);
 
   async function loadHistory() {
-    const h = await healthApi.history(drive.name).catch(() => null);
+    histErr = null;
+    const h = await healthApi.history(drive.name).catch((e) => ((histErr = String(e)), null));
     // Keep the value picked; at first, what an alert is about, else the first one.
     const was = hist?.series[metric]?.label;
     const at = (f: (label: string) => boolean) => h?.series.findIndex((s) => f(s.label)) ?? -1;
@@ -103,14 +107,6 @@
     };
   }
 
-  // Core's answers for drives that have no SMART data to give: not a
-  // problem, and administrator rights would not help.
-  const NO_SMART = [
-    'This is a virtual disk: it has no SMART data. That is normal in a virtual machine.',
-    'This USB drive does not pass SMART data through. DiskSight tried standard ATA pass-through and the JMicron, ASMedia and Realtek NVMe bridges. Most flash drives and some enclosures pass nothing: that is normal, not a fault.',
-  ];
-  const noSmart = (e: string) => NO_SMART.some((m) => e.includes(m) || e.includes(t(m)));
-
   const levelIcon = (l: string) => (l === 'good' ? 'SHIELD_CHECK' : l === 'warning' ? 'WARNING' : 'X_CIRCLE');
   const shownInTiles = (k: string) => (k === t('Temperature') && hh?.temperature_c != null) || (k === t('Power-on hours') && hh?.power_on_hours != null);
   const alignColor = (a: string) => (a === 'misaligned' ? RED : a === 'physical' ? YELLOW : 'var(--weak)');
@@ -173,7 +169,7 @@
             <tbody>
               {#each h.attributes as a}
                 {@const c = a.failing ? RED : a.watch && a.raw > 0 ? YELLOW : undefined}
-                <tr class="pick" class:picked={app.inspect?.title === a.name} style:color={c} onclick={() => inspectAttr(a)}>
+                <tr class="pick" {@attach pickable} class:picked={app.inspect?.title === a.name} style:color={c} onclick={() => inspectAttr(a)}>
                   <td class="num weak">{a.id}</td>
                   <td>{#if c}<span class="dot" style:--c={c}></span>&nbsp;{/if}{a.name}</td>
                   <td class="num">{a.current}</td><td class="num">{a.worst}</td><td class="num">{a.threshold ?? '—'}</td><td class="num mono">{a.raw}</td>
@@ -252,8 +248,12 @@
           {#if autoMsg}<p style:color={autoMsg[0] ? GREEN : YELLOW}>{autoMsg[1]}</p>{/if}
         </div>
       </section>
+  {:else if histErr}
+    <Callout color={RED} icon="X_CIRCLE" title={t("Couldn't read the health history")} body={histErr}>
+      <button onclick={loadHistory}><Icon name="ARROW_CLOCKWISE" /> {t('Read again')}</button>
+    </Callout>
   {:else}
-    <div class="empty"><span class="spin"></span></div>
+    <div class="empty"><span class="spin"></span>{t('Reading health…')}</div>
   {/if}
 {:else if sub === 'info'}
   {#if ident == null}
@@ -411,11 +411,11 @@
     align-self: flex-start;
   }
   .alert h2 {
-    font-size: 14.5px;
+    font-size: var(--fs-lg);
     font-weight: 650;
   }
   .alert .also {
-    color: var(--weak);
+    color: color-mix(in srgb, var(--weak) 60%, var(--text));
     font-size: var(--fs-sm);
     margin-top: 3px;
   }
@@ -439,7 +439,7 @@
     margin-bottom: 8px;
   }
   .bhead h2 {
-    font-size: 14.5px;
+    font-size: var(--fs-lg);
     font-weight: 650;
   }
   .now {

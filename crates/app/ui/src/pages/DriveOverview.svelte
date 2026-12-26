@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { healthIcon, healthText } from '../lib/health';
+  import { pickable } from '../lib/rows';
   import { onMount } from 'svelte';
   // One drive at a glance: how full, how healthy, how it is laid out, and
   // the usual next steps.
@@ -15,7 +17,6 @@
   const frac = $derived(u.cap > 0 ? u.used / u.cap : null);
   const h = $derived(app.health[drive.name]);
   const hh = $derived(typeof h === 'object' ? h : null);
-  const healthIcon = $derived(hh ? (hh.status === 'good' ? 'SHIELD_CHECK' : hh.status === 'warning' ? 'WARNING' : 'X_CIRCLE') : 'LOCK_SIMPLE');
 
   /** Shows a partition in the inspector. */
   function inspect(p: Partition) {
@@ -68,9 +69,9 @@
       {/if}
     </div>
     <div class="health" style:--c={hh ? statusColor(hh.status) : 'var(--weak)'}>
-      <Icon name={healthIcon} size={18} color="var(--c)" />
+      <Icon name={healthIcon(h)} size={18} color="var(--c)" />
       <div>
-        <strong>{hh ? hh.status_text : h ? t('Health needs admin') : t('Reading health…')}</strong>
+        <strong>{healthText(h)}</strong>
         {#if hh?.notes.length}<div class="weak small">{hh.notes[0]}</div>{/if}
       </div>
     </div>
@@ -101,11 +102,11 @@
         <tbody>
           {#each drive.partitions as p}
             {@const used = p.fs_total != null && p.fs_free != null ? (p.fs_total - p.fs_free) / Math.max(p.fs_total, 1) : null}
-            <tr class="pick" class:picked={app.inspect?.title === p.name} onclick={() => inspect(p)}>
+            <tr class="pick" {@attach pickable} class:picked={app.inspect?.title === p.name} onclick={() => inspect(p)}>
               <td><span class="row nowrap"><i class="sw" style:background={partColor(p.fs)}></i>{p.name}</span></td>
               <td>{p.fs ?? '—'}</td>
               <td class="num">{human(p.size)}</td>
-              <td class="weak ell">{p.mount ?? '—'}</td>
+              <td class="weak ell" title={p.mount}>{p.mount ?? '—'}</td>
               <td class="use">
                 {#if used != null}
                   <div class="progress"><div style:width="{used * 100}%" style:--c={fillColor(used)}></div></div>
@@ -139,6 +140,9 @@
 </div>
 
 <style>
+  td.ell {
+    max-width: 170px;
+  }
   .hero {
     display: flex;
     gap: 28px;

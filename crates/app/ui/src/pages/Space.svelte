@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { app } from '../lib/state.svelte';
   import type { Drive } from '../lib/api';
   import { spaceApi } from '../lib/api';
   import { space, type View } from '../lib/space.svelte';
@@ -49,6 +50,8 @@
   <div class="empty">
     <Icon name="FOLDER_SIMPLE" size={40} />
     <strong>{t('Nothing on this drive is mounted, so there are no folders to look into.')}</strong>
+    <span>{t('Open the drive in your file manager to mount it, then refresh.')}</span>
+    <button onclick={() => app.refresh()}><Icon name="ARROW_CLOCKWISE" /> {t('Refresh')}</button>
   </div>
 {:else}
   <div class="space">
@@ -79,9 +82,11 @@
           {/each}
         </div>
       {/if}
+      <!-- A drive's Space has this button in the page header. -->
+      {#if !drive && app.narrow}<button type="button" class="ghost" aria-pressed={app.inspecting} title={t('Details')} onclick={() => app.toggleInspector()}><Icon name="SIDEBAR_SIMPLE" size={15} /></button>{/if}
     </form>
 
-    {#if space.error || st?.error}<div class="error">{space.error ?? st?.error}</div>{/if}
+    {#if space.error || st?.error}<div class="error" role="alert">{space.error ?? st?.error}</div>{/if}
 
     {#if st?.running}
       <div class="card running">
@@ -135,6 +140,8 @@
         <Icon name="CHART_PIE_SLICE" size={40} />
         <strong>{t('Pick a folder and press Scan to see what fills it.')}</strong>
       </div>
+    {:else if !space.error}
+      <div class="empty"><span class="spin"></span>{t('Reading…')}</div>
     {/if}
   </div>
 {/if}
@@ -256,6 +263,8 @@
   .crumbs button {
     color: var(--weak);
     padding: 2px 5px;
+    min-width: 24px;
+    justify-content: center;
   }
   .crumbs .here {
     color: var(--text);

@@ -4567,3 +4567,24 @@
 
 = Pages of {}
 > Halaman {}
+
+= Reading drives…
+> Membaca pemacu…
+
+= Could not list the drives
+> Tidak dapat menyenaraikan pemacu
+
+= No drives found
+> Tiada pemacu ditemui
+
+= Connect a drive, then refresh.
+> Sambungkan pemacu, kemudian muat semula.
+
+= Couldn't read the health history
+> Tidak dapat membaca sejarah kesihatan
+
+= Looking for drives…
+> Mencari pemacu…
+
+= Open the drive in your file manager to mount it, then refresh.
+> Buka pemacu dalam pengurus fail untuk melekapkannya, kemudian muat semula.

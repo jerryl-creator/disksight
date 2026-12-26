@@ -1,10 +1,11 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
+  import { RED } from '../lib/format';
   import Icon from './Icon.svelte';
   let { color = 'var(--accent)', icon, title, body = '', children }: { color?: string; icon: string; title: string; body?: string; children?: Snippet } = $props();
 </script>
 
-<div class="callout" style:--c={color}>
+<div class="callout" role={color === RED ? 'alert' : undefined} style:--c={color}>
   <Icon name={icon} size={20} {color} />
   <div class="text">
     <strong>{title}</strong>
@@ -30,7 +31,7 @@
     flex-direction: column;
   }
   strong {
-    color: var(--c);
+    color: color-mix(in srgb, var(--c) 60%, var(--text));
   }
   .small {
     white-space: pre-line;

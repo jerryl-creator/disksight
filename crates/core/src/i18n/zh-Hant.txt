@@ -4567,3 +4567,24 @@
 
 = Pages of {}
 > {} 的頁面
+
+= Reading drives…
+> 正在讀取磁碟…
+
+= Could not list the drives
+> 無法列出磁碟
+
+= No drives found
+> 找不到磁碟
+
+= Connect a drive, then refresh.
+> 請連接磁碟，然後重新整理。
+
+= Couldn't read the health history
+> 無法讀取健康記錄
+
+= Looking for drives…
+> 正在尋找磁碟…
+
+= Open the drive in your file manager to mount it, then refresh.
+> 請在檔案管理員中開啟該磁碟以掛載它，然後重新整理。

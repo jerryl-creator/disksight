@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { healthIcon, healthText } from '../lib/health';
   // Top of the middle pane: the drive with its health, the drive's pages,
   // and the page's sub-pages.
   import type { Drive } from '../lib/api';
@@ -11,22 +12,23 @@
   const h = $derived(app.health[drive.name]);
   const subs = $derived(SUBS[tab] ?? []);
   const cur = $derived(app.subOf(tab));
+  const meta = $derived(`${drive.name} · ${human(drive.size)} · ${drive.kind}${drive.bus ? ` · ${drive.bus}` : ''}`);
 </script>
 
 <header>
   <div class="who">
-    <h1 class="ell">{title(drive)}</h1>
+    <h1 class="ell" title={title(drive)}>{title(drive)}</h1>
     {#if typeof h === 'object'}
       <span class="state"><span class="dot" style:--c={statusColor(h.status)}></span>{h.status_text}</span>
     {:else if h}
-      <span class="pill" title={h}><Icon name="LOCK_SIMPLE" size={11} /> {t('Health needs admin')}</span>
+      <span class="pill" title={h}><Icon name={healthIcon(h)} size={11} /> {healthText(h)}</span>
     {:else}
       <span class="pill"><span class="spin tiny"></span> {t('Reading health…')}</span>
     {/if}
     {#if drive.is_system}<span class="pill" style:--c="var(--accent)">{t('system')}</span>{/if}
-    <span class="weak small ell meta">{drive.name} · {human(drive.size)} · {drive.kind}{drive.bus ? ` · ${drive.bus}` : ''}</span>
+    <span class="weak small ell meta" title={meta}>{meta}</span>
     <span class="grow"></span>
-    <button class="ghost small" class:on={app.inspectorOpen} title={t('Details')} onclick={() => (app.inspectorOpen = !app.inspectorOpen)}><Icon name="SIDEBAR_SIMPLE" size={15} /></button>
+    {#if app.hasInspector}<button class="ghost small" class:on={app.inspecting} aria-pressed={app.inspecting} title={t('Details')} onclick={() => app.toggleInspector()}><Icon name="SIDEBAR_SIMPLE" size={15} /></button>{/if}
   </div>
   <div class="tabs" role="tablist">
     {#each PAGES as [id, , label]}
@@ -76,6 +78,10 @@
     font-size: var(--fs-xl);
     font-weight: 650;
     max-width: 340px;
+  }
+  .who > h1 {
+    flex: 0 1 auto;
+    min-width: 90px;
   }
   .tiny {
     width: 9px;

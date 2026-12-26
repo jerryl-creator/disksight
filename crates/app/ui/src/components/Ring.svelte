@@ -44,7 +44,7 @@
     justify-content: center;
   }
   strong {
-    font-size: 19px;
+    font-size: var(--fs-xl);
     font-weight: 600;
   }
 </style>

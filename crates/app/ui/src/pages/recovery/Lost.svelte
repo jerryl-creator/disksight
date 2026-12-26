@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { pickable } from '../../lib/rows';
   import { poller, changed, latest } from '../../lib/poll';
   import { onDestroy, untrack } from 'svelte';
   import { recApi, type Drive, type LostView } from '../../lib/api';
@@ -105,7 +106,7 @@
       <input type="radio" bind:group={useImage} value={true} disabled={running} />
       <Icon name="FILE" size={18} />
       <strong>{t('Disk image file')}</strong>
-      <input type="text" class="grow" bind:value={image} disabled={running || !useImage} placeholder={t('path to a .img made with Image disk')} />
+      <input type="text" class="grow" aria-label={t('Disk image file')} bind:value={image} disabled={running || !useImage} placeholder={t('path to a .img made with Image disk')} />
     </label>
   </div>
   <label class="row nowrap small"><input type="checkbox" bind:checked={deep} disabled={running} /> {t('Deep scan: also look inside filesystems that were found (slower; finds partitions hidden by a stale header)')}</label>
@@ -138,9 +139,9 @@
             <thead><tr><th></th><th>{t('Start')}</th><th>{t('Size')}</th><th>{t('Filesystem')}</th><th>{t('Label')}</th><th>{t('Found by')}</th><th></th></tr></thead>
             <tbody>
               {#each s.found as f, i}
-                <tr class="pick" class:picked={app.inspect?.title === `${f.fs} · ${f.start}`} onclick={() => inspectFound(f)}>
+                <tr class="pick" {@attach pickable} class:picked={app.inspect?.title === `${f.fs} · ${f.start}`} onclick={() => inspectFound(f)}>
                   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
-                  <td onclick={(e) => e.stopPropagation()}><input type="checkbox" checked={chosen.includes(i)} disabled={!s.finished} onchange={() => toggle(i)} aria-label={`${i + 1}`} /></td>
+                  <td onclick={(e) => e.stopPropagation()}><input type="checkbox" checked={chosen.includes(i)} disabled={!s.finished} onchange={() => toggle(i)} aria-label={`${f.fs} · ${f.start}`} /></td>
                   <td class="mono">{f.start}</td>
                   <td>{f.size}</td>
                   <td><span class="pill" style:--c={partColor(f.fs === 'unknown' ? '' : f.fs)}>{f.fs}</span></td>
@@ -165,7 +166,7 @@
         <div class="form">
           <span class="label-cell">{t('Partition table:')}</span>
           <div class="row nowrap">
-            <select value={hint.gpt ? 'gpt' : 'mbr'} onchange={(e) => (gpt = (e.currentTarget as HTMLSelectElement).value === 'gpt')}>
+            <select aria-label={t('Partition table:')} value={hint.gpt ? 'gpt' : 'mbr'} onchange={(e) => (gpt = (e.currentTarget as HTMLSelectElement).value === 'gpt')}>
               <option value="gpt">GPT</option><option value="mbr">MBR</option>
             </select>
             <span class="weak small">{hint.rebuild ? t('a new table is written that lists the chosen partitions') : t('missing partitions are added to the current table')}</span>
@@ -200,7 +201,7 @@
     background: color-mix(in srgb, var(--accent) 6%, transparent);
   }
   .choice input[type='text'] {
-    min-width: 260px;
+    min-width: 120px;
   }
   .progress {
     height: 6px;
@@ -208,7 +209,7 @@
   .tablewrap {
     border: 1px solid var(--line);
     border-radius: var(--radius);
-    overflow: hidden;
+    overflow-x: auto;
   }
   h3 {
     font-size: var(--fs-lg);

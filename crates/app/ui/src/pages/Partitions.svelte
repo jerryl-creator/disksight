@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { pickable } from '../lib/rows';
   import { onDestroy, untrack } from 'svelte';
   import { partsApi, type Drive, type OpSpec, type PartRow, type PartsView, type TokenPlan } from '../lib/api';
   import { app } from '../lib/state.svelte';
@@ -13,6 +14,7 @@
   let v = $state<PartsView | null>(null);
   let imageInput = $state('');
   let busy = $state(false);
+  let openErr = $state<string | null>(null);
 
   type Form = { kind: 'new' | 'grow' | 'rename' | 'type'; row: PartRow; size: string; name: string; typeIdx: number; error: string | null };
   type Dlg =
@@ -38,8 +40,13 @@
 
   async function open(image: string | null, force = false) {
     wantImage = image;
-    v = await partsApi.open(drive.name, image, force);
-    wantImage = v.image;
+    openErr = null;
+    try {
+      v = await partsApi.open(drive.name, image, force);
+      wantImage = v.image;
+    } catch (e) {
+      openErr = String(e);
+    }
   }
   // Follow the drive list, unless edits are queued (the backend keeps them).
   let first = true;
@@ -212,13 +219,20 @@
   <span class="grow"></span>
   <div class="imgfield">
     <Icon name="FLOPPY_DISK" size={14} color="var(--weak)" />
-    <input type="text" bind:value={imageInput} placeholder={t('Disk image') + ': /path/to/disk.img'} onkeydown={(e) => e.key === 'Enter' && !v?.pending && open(imageInput)} />
+    <input type="text" aria-label={t('Disk image')} bind:value={imageInput} placeholder={t('Disk image') + ': /path/to/disk.img'} onkeydown={(e) => e.key === 'Enter' && !v?.pending && open(imageInput)} />
     <button class="small" disabled={v?.pending} onclick={() => open(imageInput)}>{t('Open')}</button>
   </div>
   {#if v?.image}<button class="small" disabled={v.pending} onclick={() => open(null, true)}>{t('Back to disks')}</button>{/if}
   <button class="ghost small" title={t('Reload')} disabled={v?.pending} onclick={() => open(v?.image ?? null, true)}><Icon name="ARROW_CLOCKWISE" /></button>
 </div>
 
+{#if openErr}
+  <Callout color={RED} icon="X_CIRCLE" title={t("This disk's partition table can't be read here")} body={openErr}>
+    <button onclick={() => open(wantImage, true)}><Icon name="ARROW_CLOCKWISE" /> {t('Read again')}</button>
+  </Callout>
+{:else if !v}
+  <div class="empty"><span class="spin"></span>{t('Reading the partition table…')}</div>
+{/if}
 {#if v?.error}
   <Callout color={YELLOW} icon="LOCK_SIMPLE" title={t("This disk's partition table can't be read here")} body={[v.error, ...v.blockers.map((b) => `• ${b}`)].join('\n')} />
   <Callout icon="LIGHTBULB" title={t('Want to practise?')} body={t('Open a disk-image file above: changes to an image never touch a real disk.')} />
@@ -265,7 +279,7 @@
         <tbody>
           {#each v.rows as r}
             {#if r.kind === 'part'}
-              <tr class="pick" class:picked={app.inspect?.title.startsWith(`#${r.number} `)} style:color={markColor(r.mark)} class:marked={!!r.mark.trim()} onclick={() => inspect(r)}>
+              <tr class="pick" {@attach pickable} class:picked={app.inspect?.title.startsWith(`#${r.number} `)} style:color={markColor(r.mark)} class:marked={!!r.mark.trim()} onclick={() => inspect(r)}>
                 <td class="mark">{r.mark}</td>
                 <td class="num">{r.number}</td>
                 <td class="num mono">{r.start}</td>
@@ -283,7 +297,7 @@
                 </td>
               </tr>
             {:else}
-              <tr class="freerow pick" onclick={() => inspect(r)}>
+              <tr class="freerow pick" {@attach pickable} onclick={() => inspect(r)}>
                 <td></td><td></td><td class="num mono weak">{r.start}</td><td class="num mono weak">{r.end}</td><td class="num weak">{r.size}</td><td colspan="2" class="weak"><em>{t('free space')}</em></td>
                 <td class="acts"><button class="small" onclick={(e) => (e.stopPropagation(), form('new', r))}><Icon name="PLUS" /> {t('New partition')}</button></td>
               </tr>
@@ -316,14 +330,14 @@
       {#if f.kind === 'new'}<p class="weak">{f.row.free_hint}</p>{/if}
       {#if f.kind === 'grow'}<p class="weak">{f.row.grow_hint}</p>{/if}
       <div class="grid">
-        {#if f.kind === 'new' || f.kind === 'grow'}<span>{t('Size')}</span><input type="text" bind:value={f.size} placeholder={t('max, 20G, 512M')} />{/if}
+        {#if f.kind === 'new' || f.kind === 'grow'}<span>{t('Size')}</span><input type="text" aria-label={t('Size')} onkeydown={(e) => e.key === 'Enter' && submit(f)} bind:value={f.size} placeholder={t('max, 20G, 512M')} />{/if}
         {#if f.kind === 'new' || f.kind === 'type'}
           <span>{t('Type')}</span>
-          <select bind:value={f.typeIdx}>{#each v?.kinds ?? [] as k, i}<option value={i}>{k}</option>{/each}</select>
+          <select aria-label={t('Type')} bind:value={f.typeIdx}>{#each v?.kinds ?? [] as k, i}<option value={i}>{k}</option>{/each}</select>
         {/if}
-        {#if f.kind === 'rename' || (f.kind === 'new' && v?.style === 'gpt')}<span>{t('Name')}</span><input type="text" bind:value={f.name} />{/if}
+        {#if f.kind === 'rename' || (f.kind === 'new' && v?.style === 'gpt')}<span>{t('Name')}</span><input type="text" aria-label={t('Name')} onkeydown={(e) => e.key === 'Enter' && submit(f)} bind:value={f.name} />{/if}
       </div>
-      {#if f.error}<p class="err">{f.error}</p>{/if}
+      {#if f.error}<p class="err" role="alert">{f.error}</p>{/if}
       <div class="row end">
         <button onclick={() => (dlg = null)}>{t('Cancel')}</button>
         <button class="primary" onclick={() => submit(f)}>{t('Queue change (dry run)')}</button>
@@ -346,8 +360,8 @@
     {:else if dlg.d === 'restorePath'}
       {@const r = dlg}
       <p>{t('Backup file (.ptbak) to restore onto the current disk or image:')}</p>
-      <input type="text" class="wide" bind:value={r.text} />
-      {#if r.error}<p class="err">{r.error}</p>{/if}
+      <input type="text" class="wide" aria-label={t('Restore backup')} onkeydown={(e) => e.key === 'Enter' && restorePreview(r.text)} bind:value={r.text} />
+      {#if r.error}<p class="err" role="alert">{r.error}</p>{/if}
       <div class="row end">
         <button onclick={() => (dlg = null)}>{t('Cancel')}</button>
         <button class="primary" onclick={() => restorePreview(r.text)}>{t('Preview (dry run)')}</button>
@@ -392,6 +406,8 @@
     background: none;
     outline: none;
     width: 300px;
+    min-width: 0;
+    flex: 0 1 auto;
     min-height: 26px;
     padding: 0;
   }

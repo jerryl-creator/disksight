@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Callout from '../components/Callout.svelte';
   // Every drive: a summary, then a card per drive.
   import { app, usage } from '../lib/state.svelte';
   import { human, RED, YELLOW, GREEN } from '../lib/format';
@@ -31,9 +32,20 @@
     <h1>{t('All drives')}</h1>
     <p class="weak">{tf('{} drive(s) · {} total', app.drives.length, human(total))}</p>
   </div>
-  <button onclick={() => app.loadDrives().then(() => app.drives.forEach((d) => app.loadHealth(d.name, true)))}><Icon name="ARROW_CLOCKWISE" /> {t('Refresh')}</button>
+  <button onclick={() => app.refresh()}><Icon name="ARROW_CLOCKWISE" /> {t('Refresh')}</button>
 </div>
 
+{#if app.driveError}
+  <Callout color={RED} icon="X_CIRCLE" title={t('Could not list the drives')} body={app.driveError} />
+{:else if !app.drivesRead}
+  <div class="empty"><span class="spin"></span>{t('Reading drives…')}</div>
+{:else if !app.drives.length}
+  <div class="empty">
+    <Icon name="HARD_DRIVES" size={40} />
+    <strong>{t('No drives found')}</strong>
+    <span>{t('Connect a drive, then refresh.')}</span>
+  </div>
+{:else}
 <div class="hero" style:--c={summary.color}>
   <Icon name={summary.icon} size={28} color={summary.color} />
   <div>
@@ -42,13 +54,14 @@
   </div>
 </div>
 
-{#if app.driveError}<p class="err">{app.driveError}</p>{/if}
 
 <div class="grid">
   {#each app.drives as d, i (d.name)}
     <DriveCard drive={d} index={i} />
   {/each}
 </div>
+
+{/if}
 
 <style>
   .head {
@@ -72,9 +85,6 @@
   h2 {
     font-size: var(--fs-lg);
     font-weight: 650;
-  }
-  .err {
-    color: var(--red);
   }
   .grid {
     display: grid;

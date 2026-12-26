@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { Popover } from 'bits-ui';
   import { failed } from '../../lib/notify';
   import { poller, changed, latest } from '../../lib/poll';
   // Recover files: pick a drive, find files (file list or content search),
@@ -16,6 +17,7 @@
 
   let sources = $state<{ label: string; raw: boolean; ssd: boolean }[]>([]);
   let sel = $state(0);
+  let srcRead = $state(false);
   let imagePath = $state('');
   let freeOnly = $state(true);
   let pickerOpen = $state(false);
@@ -41,7 +43,8 @@
 
   /** Lists the sources; with `pickDrive`, picks the drive's first volume. */
   async function loadSources(refresh: boolean, pickDrive = false) {
-    const [v, pick] = await filesApi.sources(refresh, drive?.name ?? null);
+    const [v, pick] = await filesApi.sources(refresh, drive?.name ?? null).catch((e) => ((err = String(e)), [[], null] as [typeof sources, number | null]));
+    srcRead = true;
     sources = v;
     if (pickDrive && pick != null) sel = pick;
     if (sel >= v.length) sel = 0;
@@ -289,9 +292,6 @@
   const shownSrc = $derived(st?.current ?? selSrc);
 </script>
 
-<div class="tool-head">
-  <h2>{t('Recover files')}</h2>
-</div>
 <ol class="stepper">
   {#each ['Pick the drive', 'Find files', 'Save them'] as name, k}
     {@const n = k + 1}
@@ -311,15 +311,15 @@
   <div class="card">
     <div class="row">
       <strong>{t('Drive')}</strong>
-      <select class="grow" bind:value={sel} disabled={busy}>
-        {#if !sources.length}<option value={0}>{t('no NTFS, FAT, exFAT or ext4 volume found')}</option>{/if}
+      <select class="grow" aria-label={t('Drive')} bind:value={sel} disabled={busy}>
+        {#if !sources.length}<option value={0}>{srcRead ? t('no NTFS, FAT, exFAT or ext4 volume found') : t('Looking for drives…')}</option>{/if}
         {#each sources as s, i}<option value={i}>{s.label}</option>{/each}
       </select>
       <button title={t('Look for drives again')} disabled={busy} onclick={() => loadSources(true, true)}><Icon name="ARROW_CLOCKWISE" /></button>
     </div>
     <div class="row">
       <span class="weak">{t('or an image file')}</span>
-      <input type="text" class="grow" bind:value={imagePath} placeholder={t('disk or partition image')} disabled={busy} />
+      <input type="text" class="grow" aria-label={t('or an image file')} bind:value={imagePath} placeholder={t('disk or partition image')} disabled={busy} />
       <button disabled={busy || !imagePath.trim()} onclick={() => addImage()}>{t('Add')}</button>
     </div>
     <div class="choices">
@@ -363,13 +363,11 @@
   {@const c = st.check}
   {#if c && c.planned > 0 && c.done > 0}
     <div class="hero" style:--c={c.good > 0 ? GREEN : YELLOW}>
-      <Icon name={c.good > 0 ? 'SHIELD_CHECK' : 'WARNING'} size={30} color={c.good > 0 ? GREEN : YELLOW} />
-      <div>
+      <Icon name={c.good > 0 ? 'SHIELD_CHECK' : 'WARNING'} size={18} color={c.good > 0 ? GREEN : YELLOW} />
         <div class="big">{c.good === 1 ? t('1 file looks intact') : tf('{good} files look intact', c.good)}</div>
         <div class="weak">
           {tf('of {} deleted files found', st.deleted)}{#if c.gone > 0}{tf(' · {gone} erased or overwritten', c.gone)}{/if}{#if c.running}{tf(' · still checking ({done} of {})', c.done, c.planned)}{/if}
         </div>
-      </div>
     </div>
   {/if}
 
@@ -377,28 +375,34 @@
     <div class="row">
       <strong class="title">{q.all ? tf('{shown_files} files', shown) : tf('{shown_files} deleted files', shown)}</strong>
       <span class="grow"></span>
-      <input type="text" class="filter" bind:value={q.filter} placeholder={t('Filter by name or folder')} />
-      <div class="menu">
-        <button onclick={() => (optsOpen = !optsOpen)}><Icon name="GEAR_SIX" /> {t('Options')}</button>
-        {#if optsOpen}
-          <div class="pop card">
+      <input type="text" class="filter" aria-label={t('Filter by name or folder')} bind:value={q.filter} placeholder={t('Filter by name or folder')} />
+      <Popover.Root bind:open={optsOpen}>
+        <Popover.Trigger>
+          {#snippet child({ props })}<button {...props}><Icon name="GEAR_SIX" /> {t('Options')}</button>{/snippet}
+        </Popover.Trigger>
+        <Popover.Portal>
+          <Popover.Content align="end" sideOffset={4} collisionPadding={8} aria-label={t('Options')}>
+            {#snippet child({ props, wrapperProps })}
+          <div {...wrapperProps}><div {...props} class="pop card">
             <label><input type="checkbox" bind:checked={q.all} /> {t('Include existing files')}</label>
             <label><input type="checkbox" bind:checked={q.hide_bad} /> {t('Hide unrecoverable')}</label>
             <hr />
             <button title={t('Leaves out files the content check found erased or overwritten')} onclick={() => selectAll(false)}>{tf('Select all {what}', q.kind == null ? t('shown') : (kinds.find((k) => k[0] === q.kind)?.[1] ?? '').toLowerCase())}</button>
             <button onclick={() => selectAll(true)}>{t('Select none')}</button>
-          </div>
-        {/if}
-      </div>
+          </div></div>
+            {/snippet}
+          </Popover.Content>
+        </Popover.Portal>
+      </Popover.Root>
       <div class="seg">
-        <button class:on={!grid} onclick={() => (grid = false)}><Icon name="ROWS" /> {t('List')}</button>
-        <button class:on={grid} title={t('Thumbnails: see which photos are worth recovering')} onclick={() => (grid = true)}><Icon name="GRID_FOUR" /> {t('Grid')}</button>
+        <button class:on={!grid} aria-pressed={!grid} onclick={() => (grid = false)}><Icon name="ROWS" /> {t('List')}</button>
+        <button class:on={grid} aria-pressed={grid} title={t('Thumbnails: see which photos are worth recovering')} onclick={() => (grid = true)}><Icon name="GRID_FOUR" /> {t('Grid')}</button>
       </div>
     </div>
     <div class="chips">
-      <button class="chip" class:on={q.kind == null} onclick={() => (q.kind = null)}>{tf('All {total}', kinds.reduce((a, k) => a + k[2], 0))}</button>
+      <button class="chip" class:on={q.kind == null} aria-pressed={q.kind == null} onclick={() => (q.kind = null)}>{tf('All {total}', kinds.reduce((a, k) => a + k[2], 0))}</button>
       {#each kinds as [k, label, n]}
-        <button class="chip" class:on={q.kind === k} onclick={() => {
+        <button class="chip" class:on={q.kind === k} aria-pressed={q.kind === k} onclick={() => {
           q.kind = q.kind === k ? null : k;
           if (q.kind === 1) grid = true;
         }}>{label} {n}</button>
@@ -412,7 +416,7 @@
         {/if}
       {/if}
     </div>
-    {#if st.note}<Callout color="var(--accent)" icon="INFO" title={t('About this filesystem')} body={st.note} />{/if}
+    {#if st.note}<p class="weak small fsnote"><Icon name="INFO" size={14} /> {st.note}</p>{/if}
 
     <div class="heads" class:gridheads={grid}>
       {#if grid}<span class="weak small">{t('Sort by')}</span>{/if}
@@ -454,7 +458,7 @@
             <span class="size">{human(r.size)}</span>
             <span class="date weak small">{date(r.modified)}</span>
             <button class="name ell" class:weak={!r.deleted} onclick={() => open(r)} title={`${r.folder ? r.folder + '/' : ''}${r.name}\n${t('Click to preview')}`}>{r.name}</button>
-            {#if r.folder}<span class="folder weak small ell"><Icon name="FOLDER_SIMPLE" size={12} /> {r.folder}</span>{/if}
+            {#if r.folder}<span class="folder weak small ell" title={r.folder}><Icon name="FOLDER_SIMPLE" size={12} /> {r.folder}</span>{/if}
           </div>
         {/each}
       </div>
@@ -508,7 +512,7 @@
         <strong class:weak={!st.selected}>{tf('{} selected', st.selected)}</strong>
         <span class="weak">· {human(st.selected_bytes)}</span>
         <span>{t('Save to')}</span>
-        <input type="text" class="grow" bind:value={dest} placeholder={t('a folder on a different drive')} disabled={busy} />
+        <input type="text" class="grow" aria-label={t('Save to')} bind:value={dest} placeholder={t('a folder on a different drive')} disabled={busy} />
         {#if dest.trim() && !destProblems.length}<span class="small" style:color={GREEN}><Icon name="CHECK" /> {t('different drive')}</span>
         {:else if destProblems.length}<span title={destProblems[0]}><Icon name="WARNING" color={YELLOW} /></span>{/if}
         <button disabled={busy} onclick={suggest}>{t('Suggest')}</button>
@@ -544,8 +548,8 @@
     background: var(--card);
     border: 1px solid var(--line);
     border-radius: var(--radius);
-    padding: 10px 14px;
-    margin-bottom: 12px;
+    padding: 5px 14px;
+    margin-bottom: 10px;
   }
   .row {
     display: flex;
@@ -565,7 +569,7 @@
   }
   .choices {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
     gap: 12px;
     margin: 12px 0 6px;
   }
@@ -623,32 +627,31 @@
   }
   .hero {
     display: flex;
-    gap: 16px;
-    align-items: center;
-    padding: 16px 18px;
+    gap: 4px 10px;
+    align-items: baseline;
+    flex-wrap: wrap;
+    padding: 8px 14px;
     border-radius: var(--radius);
     margin-bottom: 12px;
     background: color-mix(in srgb, var(--c) 10%, var(--card));
     border: 1px solid color-mix(in srgb, var(--c) 35%, transparent);
   }
+  .hero > :global(.ph) {
+    align-self: center;
+  }
   .big {
-    font-size: 20px;
-    font-weight: 700;
+    font-weight: 650;
   }
   .title {
-    font-size: 16px;
+    font-size: var(--fs-lg);
   }
   .filter {
     width: 220px;
   }
-  .menu {
-    position: relative;
-  }
   .pop {
-    position: absolute;
-    right: 0;
-    top: 110%;
-    z-index: 5;
+    z-index: 30;
+    outline: none;
+    margin: 0;
     display: flex;
     flex-direction: column;
     gap: 6px;
@@ -673,7 +676,6 @@
     border-radius: 0 var(--radius) var(--radius) 0;
   }
   .seg .on,
-  .chip.on,
   .head.on {
     color: var(--accent);
     border-color: var(--accent);
@@ -688,7 +690,7 @@
   .chip {
     border-radius: var(--radius);
     padding: 3px 12px;
-    font-size: 13px;
+    font-size: var(--fs-sm);
   }
   .heads {
     display: flex;
@@ -707,7 +709,7 @@
     border: none;
     color: var(--weak);
     font-weight: 600;
-    font-size: 13px;
+    font-size: var(--fs-sm);
     text-align: left;
     padding: 2px 0;
   }
@@ -728,7 +730,7 @@
     display: flex;
     align-items: center;
     height: 30px;
-    font-size: 13.5px;
+    font-size: var(--fs);
     border-bottom: 1px solid color-mix(in srgb, var(--border) 40%, transparent);
   }
   .frow.sel {
@@ -768,13 +770,10 @@
     margin-left: 12px;
     flex: 1;
   }
-  .pill {
-    display: inline-block;
-    padding: 1px 9px;
-    border-radius: var(--radius);
-    font-size: 11.5px;
-    color: var(--c);
-    background: color-mix(in srgb, var(--c) 16%, transparent);
+  .fsnote {
+    display: flex;
+    gap: 7px;
+    align-items: baseline;
   }
   .thumbs {
     display: grid;
@@ -822,13 +821,15 @@
     position: absolute;
     right: 6px;
     top: 6px;
-    background: color-mix(in srgb, var(--c) 30%, rgba(0, 0, 0, 0.6));
+    /* Over a picture, so the same in every theme. */
+    color: color-mix(in srgb, var(--c) 45%, white);
+    background: rgb(12 12 12 / 0.82);
   }
   .tname {
     display: flex;
     gap: 6px;
     align-items: center;
-    font-size: 13px;
+    font-size: var(--fs-sm);
     min-width: 0;
   }
   .more {
@@ -847,7 +848,7 @@
     background: var(--track);
     padding: 10px;
     border-radius: var(--radius);
-    font-size: 12px;
+    font-size: var(--fs-sm);
   }
   .big-img {
     max-width: 100%;
@@ -864,6 +865,6 @@
   .problems {
     margin: 4px 0 0;
     color: var(--yellow);
-    font-size: 13px;
+    font-size: var(--fs-sm);
   }
 </style>

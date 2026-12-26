@@ -20,7 +20,7 @@
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
   --green: #34c759;
   --yellow: #e8a317;
-  --red: #ef4b4b;
+  --red: #fb857e;
   /* Partitions by kind (partColor). */
   --part-fat: #f59e0b;
   --part-ntfs: #3b82f6;
@@ -389,7 +389,8 @@ code {
   font-weight: 500;
   padding: 2px 9px;
   border-radius: var(--radius);
-  color: var(--c, var(--weak));
+  /* Towards the text colour, so it reads on its own tint. */
+  color: color-mix(in srgb, var(--c, var(--weak)) 50%, var(--text));
   background: color-mix(in srgb, var(--c, var(--weak)) 15%, transparent);
   white-space: nowrap;
 }
@@ -688,6 +689,7 @@ body:has([data-dialog-content]) [data-sonner-toaster] [data-button] {
   place-items: center;
   font-size: var(--fs-xs);
   font-weight: 700;
+  color: var(--text);
   background: var(--track);
 }
 .stepper .on .n,
@@ -699,6 +701,11 @@ body:has([data-dialog-content]) [data-sonner-toaster] [data-button] {
 /* Clickable rows that fill the inspector. */
 table.data tr.pick {
   cursor: pointer;
+}
+
+table.data tr.pick:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent) 70%, transparent);
+  outline-offset: -2px;
 }
 
 table.data tr.picked td {

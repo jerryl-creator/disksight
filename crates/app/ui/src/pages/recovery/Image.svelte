@@ -22,7 +22,10 @@
   let squares = $state(600);
   const COLORS = ['var(--track)', GREEN, YELLOW, RED];
 
-  recApi.imgSources().then(async (s) => {
+  let srcRead = $state(false);
+  const listed = recApi.imgSources().catch((e) => ((error = String(e)), [] as ImgSource[]));
+  listed.then(async (s) => {
+    srcRead = true;
     sources = s;
     src = (s.find((x) => x.path && x.disk === drive?.name && x.label.length) ?? s[0])?.path ?? '';
     // Debug screenshots: DISKSIGHT_DEMO=image with a destination path.
@@ -86,14 +89,14 @@
 <section class="card tool-card">
   <div class="form">
     <span class="label-cell">{t('Copy from')}</span>
-    <select bind:value={src} disabled={running}>{#each sources as s}<option value={s.path}>{s.label}</option>{/each}</select>
+    <select aria-label={t('Copy from')} bind:value={src} disabled={running}>{#if !sources.length}<option value="">{srcRead ? t('No drives found') : t('Looking for drives…')}</option>{/if}{#each sources as s}<option value={s.path}>{s.label}</option>{/each}</select>
     <span class="label-cell">{t('Save image as')}</span>
     <div class="row nowrap">
-      <input type="text" class="grow" bind:value={dest} disabled={running} oninput={dropPlan} placeholder={t('on a different drive, e.g. E:\\rescue\\disk.img')} />
+      <input type="text" class="grow" aria-label={t('Save image as')} bind:value={dest} disabled={running} oninput={dropPlan} placeholder={t('on a different drive, e.g. E:\\rescue\\disk.img')} />
       <button disabled={running} onclick={suggest}>{t('Suggest')}</button>
     </div>
     <span class="label-cell">{t('Retries for bad sectors')}</span>
-    <input type="number" min="0" max="5" bind:value={retries} disabled={running} oninput={dropPlan} class="num" />
+    <input type="number" min="0" max="5" aria-label={t('Retries for bad sectors')} bind:value={retries} disabled={running} oninput={dropPlan} class="num" />
   </div>
   {#if !running}
     {#if plan}<PlanText text={plan.text} />{/if}
@@ -102,7 +105,7 @@
   {#if error}<Callout color={RED} icon="X_CIRCLE" title={t('Could not start')} body={error} />{/if}
   {#if !running}
     <div class="actions">
-      <button onclick={preview}>{t('Preview')}</button>
+      <button disabled={!src} onclick={preview}>{t('Preview')}</button>
       <button class="primary" disabled={!plan?.ok} onclick={start}><Icon name="PLAY" /> {t('Start imaging')}</button>
     </div>
   {/if}

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { healthText } from '../lib/health';
   // The right pane: details of what is selected on the page. On Space it is
   // the folder or file picked in the map; with nothing picked, the drive.
   import { app, usage } from '../lib/state.svelte';
@@ -16,10 +17,10 @@
   const it = $derived(app.inspect);
 </script>
 
-<aside class="inspector">
+<aside class="inspector" class:over={app.narrow} aria-label={t('Details')}>
   <div class="top">
     <span class="label">{t('Details')}</span>
-    {#if it && !onSpace}<button class="plain" title={t('Close')} onclick={() => (app.inspect = null)}><Icon name="X" size={13} /></button>{/if}
+    {#if app.narrow || (it && !onSpace)}<button class="plain" title={t('Close')} onclick={() => app.closeOver()}><Icon name="X" size={13} /></button>{/if}
   </div>
   <div class="body scroll">
     {#if onSpace}
@@ -53,7 +54,7 @@
         <span class="badge"><Icon name={d.removable ? 'USB' : 'HARD_DRIVE'} size={20} color="var(--c)" /></span>
         <div class="grow">
           <h2>{d.model.trim() || d.name}</h2>
-          <p class="small" style:color="var(--c)">{hh ? hh.status_text : h ? t('Health needs admin') : t('Reading health…')}</p>
+          <p class="small" style:color="var(--c)">{healthText(h)}</p>
         </div>
       </div>
       {#if u.cap > 0}
@@ -82,7 +83,7 @@
           {#each d.partitions as p}
             <div class="part">
               <i style:background={partColor(p.fs)}></i>
-              <span class="grow ell">{p.mount && p.mount !== '[swap]' ? p.mount : p.name}</span>
+              <span class="grow ell" title={p.mount ?? p.name}>{p.mount && p.mount !== '[swap]' ? p.mount : p.name}</span>
               <span class="weak xsmall">{p.fs ?? '—'} · {human(p.size)}</span>
             </div>
           {/each}
@@ -104,6 +105,13 @@
     background: var(--pane);
     border-left: 1px solid var(--line);
     min-height: 0;
+  }
+  /* A narrow window has no room for a third pane. */
+  .over {
+    position: absolute;
+    inset: 0 0 0 auto;
+    z-index: 20;
+    box-shadow: var(--shadow-pop);
   }
   .top {
     display: flex;

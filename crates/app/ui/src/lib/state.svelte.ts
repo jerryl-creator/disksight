@@ -67,6 +67,8 @@ class AppState {
   info = $state<Info | null>(null);
   drives = $state<Drive[]>([]);
   driveError = $state<string | null>(null);
+  /** The drives were read once (or that failed). */
+  drivesRead = $state(false);
   sel = $state(0);
   place = $state<Place>('drive');
   tab = $state<Tab>('overview');
@@ -86,6 +88,10 @@ class AppState {
   inspect = $state<Inspect | null>(null);
   /** Whether the inspector pane is shown. */
   inspectorOpen = $state(true);
+  /** Too narrow for three panes: the inspector then opens over the page. */
+  narrow = $state(false);
+  /** The inspector was opened over the page (narrow windows). */
+  detailsOver = $state(false);
   /** Jobs still running when the window was asked to close. */
   closing = $state<string[] | null>(null);
   /** Bumped when the translations change, so text re-renders. */
@@ -150,6 +156,7 @@ class AppState {
     } catch (e) {
       this.driveError = String(e);
     }
+    this.drivesRead = true;
   }
 
   async loadHealth(name: string, force = false) {
@@ -212,10 +219,27 @@ class AppState {
     this.go(page);
   }
 
+  /** Whether the page has an inspector: Recover files has its own preview
+   *  pane, and All drives has nothing to inspect. */
+  hasInspector = $derived(this.place !== 'all' && !(this.place === 'drive' && this.tab === 'recover' && this.subOf('recover') === 'files'));
+  /** Whether the inspector shows. In a narrow window, picking a row opens it. */
+  inspecting = $derived(this.hasInspector && (this.narrow ? this.detailsOver || !!this.inspect : this.inspectorOpen));
+
+  toggleInspector() {
+    if (this.narrow) this.closeOver(!this.inspecting);
+    else this.inspectorOpen = !this.inspectorOpen;
+  }
+
+  /** Closes the inspector over the page and drops the selection it shows. */
+  closeOver(open = false) {
+    this.detailsOver = open;
+    if (!open) this.inspect = null;
+  }
+
   pickDrive(i: number) {
     this.sel = i;
     this.place = 'drive';
-    this.inspect = null;
+    this.closeOver();
   }
 
   /** Opens a page of the drive (and a sub-page), clearing the selection. */
@@ -223,13 +247,13 @@ class AppState {
     this.place = 'drive';
     this.tab = tab;
     if (sub) this.subs[tab] = sub;
-    this.inspect = null;
+    this.closeOver();
   }
 
   /** Shows a place that isn't one drive. */
   openPlace(place: Place) {
     this.place = place;
-    this.inspect = null;
+    this.closeOver();
   }
 
   /** Where the window is now, to reopen there ("recover/clone", "folders"). */
@@ -263,7 +287,7 @@ class AppState {
     this.navGen++;
     this.place = 'drive';
     this.tab = tab as Tab;
-    this.inspect = null;
+    this.closeOver();
   }
 
   setTheme(name: string, save = true) {

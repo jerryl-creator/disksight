@@ -83,10 +83,10 @@
   text {
     fill: var(--weak);
     font-family: var(--mono);
-    font-size: 11px;
+    font-size: var(--fs-xs);
   }
   .tip {
     fill: var(--text);
-    font-size: 12px;
+    font-size: var(--fs-sm);
   }
 </style>

@@ -56,13 +56,13 @@
   table {
     width: 100%;
     border-collapse: collapse;
-    font-size: 13.5px;
+    font-size: var(--fs);
   }
   th {
     text-align: left;
     font-weight: 600;
     color: var(--weak);
-    font-size: 12px;
+    font-size: var(--fs-sm);
     padding: 6px 10px;
     position: sticky;
     top: 0;

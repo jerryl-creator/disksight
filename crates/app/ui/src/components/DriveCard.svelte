@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { healthIcon, healthText } from '../lib/health';
   // One drive on the All drives page: how full, how healthy, its layout.
   // Clicking it opens the drive.
   import type { Drive } from '../lib/api';
@@ -26,14 +27,14 @@
     <div class="facts">
       <div class="row nowrap">
         <Icon name={drive.removable ? 'USB' : 'HARD_DRIVE'} size={16} color="var(--weak)" />
-        <strong class="ell">{title(drive)}</strong>
+        <strong class="ell" title={title(drive)}>{title(drive)}</strong>
       </div>
       <span class="weak small ell">{drive.name} · {human(drive.size)} · {drive.kind}</span>
       <div class="row">
         {#if typeof h === 'object'}
           <span class="pill" style:--c={statusColor(h.status)}><span class="dot" style:--c={statusColor(h.status)}></span>{h.status_text}{#if h.temperature_c != null}&nbsp;· {h.temperature_c}°C{/if}</span>
         {:else if h}
-          <span class="pill"><Icon name="LOCK_SIMPLE" size={11} /> {t('Health needs admin')}</span>
+          <span class="pill"><Icon name={healthIcon(h)} size={11} /> {healthText(h)}</span>
         {:else}
           <span class="pill">{t('Reading health…')}</span>
         {/if}

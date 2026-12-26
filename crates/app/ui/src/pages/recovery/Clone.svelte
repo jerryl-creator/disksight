@@ -27,9 +27,14 @@
   let planning = $state(false);
   let typed = $state('');
   let err = $state<string | null>(null);
+  let srcErr = $state<string | null>(null);
   let job = $state<CloneJob | null>(null);
 
-  cloneApi.sources().then((s) => (sources = s));
+  let srcRead = $state(false);
+  cloneApi
+    .sources()
+    .then((s) => (sources = s), (e) => (srcErr = String(e)))
+    .finally(() => (srcRead = true));
   async function poll() {
     job = changed(job, await cloneApi.status());
   }
@@ -268,7 +273,10 @@
             <AdminButton />
           </div>
         {/if}
-        {#if sys}
+        {#if srcErr}<Callout color={RED} icon="X_CIRCLE" title={t('Could not list the drives')} body={srcErr} />
+        {:else if !srcRead}<p class="weak"><span class="spin"></span> {t('Looking for drives…')}</p>
+        {:else if !sources.length}<p class="small none"><Icon name="INFO" size={14} /> {t('No drives found')}</p>
+        {:else if sys}
           <Callout color="var(--accent)" icon="CHECK_SQUARE" title={t('Before you copy')} body={BEFORE[sys].map((b) => '• ' + t(b)).join('\n')} />
           {#if ranked.match.length}
             <div class="opts">
@@ -292,10 +300,10 @@
           <strong class="small"><Icon name="FILE" /> {t('Or an image file')}</strong>
           <p class="weak xsmall">{t('Puts a copy made with Image disk back onto a drive.')}</p>
           <div class="row nowrap">
-            <input type="text" class="grow" bind:value={imageText} placeholder={t('path to a .img file')} onkeydown={(e) => e.key === 'Enter' && pickSource({ kind: 'image', path: imageText })} />
+            <input type="text" class="grow" aria-label={t('Or an image file')} bind:value={imageText} placeholder={t('path to a .img file')} onkeydown={(e) => e.key === 'Enter' && pickSource({ kind: 'image', path: imageText })} />
             <button disabled={!imageText.trim()} onclick={() => pickSource({ kind: 'image', path: imageText })}>{t('Use')}</button>
           </div>
-          {#if imageErr}<p class="small" style:color={RED}>{imageErr}</p>{/if}
+          {#if imageErr}<p class="small" role="alert" style:color={RED}>{imageErr}</p>{/if}
         </div>
       {:else if step === 2}
         <div>

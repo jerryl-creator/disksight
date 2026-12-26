@@ -96,7 +96,8 @@
   .cell {
     position: absolute;
     border-radius: var(--radius);
-    background: color-mix(in srgb, var(--c) 84%, var(--card));
+    /* Light enough for the dark names, in every theme. */
+    background: color-mix(in srgb, var(--c) 86%, white);
     color: #0d0d12;
     overflow: hidden;
     cursor: pointer;
@@ -134,26 +135,25 @@
     flex: none;
   }
   .name {
-    font-size: 12.5px;
+    font-size: var(--fs-sm);
     font-weight: 600;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
   }
   .size {
-    font-size: 11.5px;
-    opacity: 0.8;
+    font-size: var(--fs-xs);
   }
   .kid {
     position: absolute;
     border-radius: 1px;
-    background: color-mix(in srgb, var(--c) 72%, white);
+    background: color-mix(in srgb, var(--c) 64%, white);
     opacity: 0.85;
     pointer-events: none;
     overflow: hidden;
   }
   .kid span {
-    font-size: 11px;
+    font-size: var(--fs-xs);
     padding: 2px 5px;
     display: block;
     white-space: nowrap;

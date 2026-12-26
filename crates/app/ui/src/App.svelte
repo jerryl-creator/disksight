@@ -28,6 +28,7 @@
 
   /** Ctrl+K opens the search, unless a dialog or menu waits for an answer. */
   function keys(e: KeyboardEvent) {
+    if (e.key === 'Escape' && app.narrow && app.inspecting && !e.defaultPrevented && !document.querySelector('[data-dialog-content], [role=menu], [data-popover-content]')) app.closeOver();
     if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || (e.key.toLowerCase() !== 'k' && e.code !== 'KeyK')) return;
     e.preventDefault();
     if (app.paletteOpen) app.paletteOpen = false;
@@ -40,11 +41,14 @@
   // Pages that fill the pane (maps, lists) rather than read as a column.
   const files = $derived(app.place === 'drive' && app.tab === 'recover' && app.subOf('recover') === 'files');
   const wide = $derived(app.place === 'folders' || (app.place === 'drive' && app.tab === 'space') || files);
-  // Recover files has its own preview pane; All drives has nothing to inspect.
-  const inspector = $derived(app.inspectorOpen && app.place !== 'all' && !files);
+
+  let width = $state(window.innerWidth);
+  $effect(() => {
+    app.narrow = width < 1100;
+  });
 </script>
 
-<svelte:window onkeydown={keys} />
+<svelte:window onkeydown={keys} bind:innerWidth={width} />
 
 {#key app.langGen}
   <div class="shell">
@@ -82,7 +86,7 @@
     </main>
     <JobTray />
     </div>
-    {#if inspector}<Inspector />{/if}
+    {#if app.inspecting}<Inspector />{/if}
   </div>
   <Menu />
   <Palette />
@@ -92,6 +96,7 @@
 
 <style>
   .shell {
+    position: relative;
     display: flex;
     height: 100%;
   }
