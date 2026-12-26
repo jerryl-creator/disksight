@@ -4,7 +4,7 @@
   import type { Tile } from '../lib/api';
   import { space } from '../lib/space.svelte';
   import { squarify, type Rect } from '../lib/squarify';
-  import { human } from '../lib/format';
+  import { human, thousands } from '../lib/format';
   import { t, tf } from '../lib/i18n';
   import { showMenu } from './Menu.svelte';
 
@@ -65,7 +65,7 @@
       style:width="{Math.max(r.w - GAP, 0)}px"
       style:height="{Math.max(r.h - GAP, 0)}px"
       style:--c="var(--cat-{tile.cat})"
-      title="{tile.name}\n{human(tile.size)}{tile.is_dir ? ` · ${tf('{} files', tile.files)}` : ''}"
+      title={`${tile.name}\n${human(tile.size)}${tile.is_dir ? ` · ${tf('{} files', thousands(tile.files))}` : ''}`}
       onclick={(e) => tile.idx != null && space.select(tile.idx, e.ctrlKey || e.metaKey)}
       ondblclick={() => tile.idx != null && tile.is_dir && space.open(tile.idx)}
       oncontextmenu={(e) => menu(e, tile)}

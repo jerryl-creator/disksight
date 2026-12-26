@@ -631,8 +631,8 @@ table.data .num {
   font-weight: 700;
   background: var(--track);
 }
-.on .n,
-.done .stepper .n {
+.stepper .on .n,
+.stepper .done .n {
   background: var(--accent);
   color: white;
 }

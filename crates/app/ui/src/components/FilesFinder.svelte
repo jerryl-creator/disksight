@@ -20,6 +20,11 @@
     [365, 'Older than a year'],
   ];
 
+  // Another tree (rescanned, items trashed) numbers its files afresh.
+  $effect(() => {
+    void space.status?.generation;
+    checked = [];
+  });
   const findLatest = latest();
   $effect(() => {
     const key = [text, cat, age, space.path.join('/'), space.status?.generation];
@@ -85,7 +90,8 @@
   select {
     font: inherit;
     color: var(--text);
-    background: var(--card);
+    /* Not the shorthand: it would drop the select's arrow. */
+    background-color: var(--card);
     border: 1px solid var(--border);
     border-radius: 10px;
     padding: 6px 10px;
@@ -130,9 +136,10 @@
     text-align: right;
   }
   td:nth-child(5) {
-    width: 100px;
+    width: 104px;
   }
   td:last-child {
-    width: 40px;
+    width: 46px;
+    text-overflow: clip;
   }
 </style>

@@ -25,6 +25,10 @@ follow [Semantic Versioning](https://semver.org/).
   on one SSD).
 - The computer no longer goes to sleep during a surface scan, imaging, a
   lost partition search or fill & verify.
+- The interface uses the faster channel to the Rust side, which the app's
+  own security policy had blocked: large lists and pictures load sooner.
+- Dialogs no longer blur the window behind them, which was slow without a
+  graphics card.
 
 ### Fixed
 - **Image disk could make an incomplete image and call it complete.** With
@@ -74,6 +78,17 @@ follow [Semantic Versioning](https://semver.org/).
   different folder than the one you were looking at.
 - Partitions: "Change type" starts on the partition's current type.
 - Clone: switching options quickly could show the plan for the old choice.
+- Space: switching to another drive just after a scan ended could stay on
+  "Scanning…" for good. After a new scan, ticks in the Files list could
+  point at other files; they are now cleared at once.
+- Space: the Files list showed stray dots, and its filters had no arrow.
+- Image disk could show a plan for the old file name when the name was
+  changed while the plan was being made. Repair ignores such late answers
+  too.
+- The Report page shows how the last report ended when you come back to it.
+- Tooltips in the folder map and storage map showed "\n" as text.
+- Finished steps in Clone and Recover files were not marked in colour.
+- "Read again" in Health history went back to the first value.
 - Terminal app: a failed partition write that was to grow a filesystem
   closed without saying so. Going up a folder and pressing `d` during the
   scan could name a file in the wrong folder. Opening an image no longer

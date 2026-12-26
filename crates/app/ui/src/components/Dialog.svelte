@@ -18,7 +18,6 @@
     inset: 0;
     z-index: 40;
     background: rgb(0 0 0 / 0.55);
-    backdrop-filter: blur(3px);
     display: flex;
     align-items: center;
     justify-content: center;

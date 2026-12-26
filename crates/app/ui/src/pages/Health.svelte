@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import { healthApi, type Attribute, type MapRow, type Drive, type HistoryData, type Identity, type StorageMap } from '../lib/api';
   import { app } from '../lib/state.svelte';
   import { human, partColor, statusColor, thousands, GREEN, RED, YELLOW } from '../lib/format';
@@ -21,15 +22,18 @@
   const hh = $derived(typeof h === 'object' ? h : null);
 
   async function loadHistory() {
-    hist = await healthApi.history(drive.name).catch(() => null);
-    // Start on what an alert is about, else the first value.
-    const i = hist?.series.findIndex((s) => hist!.alerts.some((a) => a.text.startsWith(s.label))) ?? -1;
-    metric = Math.max(i, 0);
+    const h = await healthApi.history(drive.name).catch(() => null);
+    // Keep the value picked; at first, what an alert is about, else the first one.
+    const was = hist?.series[metric]?.label;
+    const at = (f: (label: string) => boolean) => h?.series.findIndex((s) => f(s.label)) ?? -1;
+    const kept = at((l) => l === was);
+    metric = Math.max(kept >= 0 ? kept : at((l) => h!.alerts.some((a) => a.text.startsWith(l))), 0);
+    hist = h;
   }
   $effect(() => {
     void drive.name;
     void h;
-    loadHistory();
+    untrack(loadHistory);
   });
   $effect(() => {
     if (sub === 'info' && ident == null) healthApi.identity(drive.name).then((r) => (ident = r), (e) => (ident = String(e)));
@@ -275,7 +279,7 @@
           class:free={r.kind === 'free'}
           style:flex-grow={Math.max(r.size, m.size * 0.012)}
           style:--c={partColor(r.fs === 'unknown' ? '' : r.fs)}
-          title="{r.title}\n{r.fs} · {human(r.size)}"
+          title={`${r.title}\n${r.fs} · ${human(r.size)}`}
         >
           <span>{r.kind === 'free' ? '' : r.mount && r.mount !== '[swap]' ? r.mount : r.fs}</span>
         </div>

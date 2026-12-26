@@ -39,6 +39,9 @@ pub struct Recovery {
     tokens: std::sync::atomic::AtomicU64,
     lost: Mutex<Option<Lost>>,
     report: Mutex<Option<Arc<Task<PathBuf>>>>,
+    /// How the last report ended, until the next one starts: the page asks
+    /// again each time it opens.
+    report_end: Mutex<Option<ReportView>>,
     /// Finished work this session, for the report.
     pub done: Mutex<Vec<Extra>>,
 }
@@ -402,7 +405,7 @@ impl Recovery {
 
 // ------------------------------------------------------------ report
 
-#[derive(Serialize)]
+#[derive(Serialize, Clone)]
 pub struct ReportView {
     running: bool,
     path: Option<String>,
@@ -433,22 +436,26 @@ impl Recovery {
         let h = jobs.add("CLIPBOARD_TEXT", i18n::tr("Writing the report"), "recover/report", None);
         end_when(h, move || t.is_finished());
         *cur = Some(task);
+        *self.report_end.lock().unwrap_or_else(PoisonError::into_inner) = None;
         Ok(())
     }
 
     pub fn report_status(&self) -> Option<ReportView> {
         let mut cur = self.report.lock().unwrap_or_else(PoisonError::into_inner);
-        let t = cur.as_ref()?;
-        if !t.is_finished() {
-            return Some(ReportView { running: true, path: None, error: None });
+        let mut end = self.report_end.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(t) = cur.as_ref() {
+            if !t.is_finished() {
+                return Some(ReportView { running: true, path: None, error: None });
+            }
+            let (path, error) = match t.take() {
+                Some(Ok(p)) => (Some(p.display().to_string()), None),
+                Some(Err(e)) => (None, Some(e)),
+                None => (None, None),
+            };
+            *end = Some(ReportView { running: false, path, error });
+            *cur = None;
         }
-        let r = t.take();
-        *cur = None;
-        Some(match r {
-            Some(Ok(p)) => ReportView { running: false, path: Some(p.display().to_string()), error: None },
-            Some(Err(e)) => ReportView { running: false, path: None, error: Some(e) },
-            None => ReportView { running: false, path: None, error: None },
-        })
+        end.clone()
     }
 
     /// Titles of what the report will include besides the drives.
@@ -518,5 +525,25 @@ mod unit {
         assert!(pv.rows.iter().any(|r| r.kind == "part" && r.mark == "+"));
         assert_eq!(std::fs::read(&img).unwrap(), before, "the scan and the hand-over wrote nothing");
         std::fs::remove_file(&img).unwrap();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_finished_report_can_be_asked_for_again() {
+        let r = Recovery::default();
+        assert!(r.report_status().is_none());
+        *r.report.lock().unwrap() = Some(Task::spawn(|_| Ok(PathBuf::from("/x/report.html"))));
+        while r.report_status().unwrap().running {
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        // The page can be left and opened again.
+        for _ in 0..2 {
+            let s = r.report_status().unwrap();
+            assert_eq!((s.running, s.path.as_deref(), s.error), (false, Some("/x/report.html"), None));
+        }
     }
 }

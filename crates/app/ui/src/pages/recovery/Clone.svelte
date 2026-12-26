@@ -74,17 +74,25 @@
   };
   const sys = $derived(goal === 'windows' || goal === 'linux' ? goal : null);
 
+  const srcLatest = latest();
   async function pickSource(s: CloneSrc) {
     imageErr = null;
-    try {
-      const [label, list] = await cloneApi.dests(s);
-      src = s;
-      srcLabel = label;
-      dests = list;
-    } catch (e) {
-      if (s.kind === 'image') imageErr = String(e);
-      else err = String(e);
-    }
+    err = null;
+    const p = cloneApi.dests(s);
+    // Only the last drive clicked counts, however long each answer takes.
+    srcLatest(
+      p,
+      ([label, list]) => {
+        src = s;
+        srcLabel = label;
+        dests = list;
+      },
+      (e) => {
+        if (s.kind === 'image') imageErr = String(e);
+        else err = String(e);
+      },
+    );
+    await p.catch(() => {});
   }
   const planLatest = latest();
   function makePlan() {
@@ -113,6 +121,7 @@
   function back() {
     err = null;
     planLatest(Promise.resolve(null), () => (planning = false));
+    srcLatest(Promise.resolve(null), () => {});
     if (step === 3) {
       dest = null;
       plan = null;
