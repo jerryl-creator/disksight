@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { poller, changed } from '../lib/poll';
+  import { poller, changed, latest } from '../lib/poll';
   // Repair bad sectors, under a finished surface scan that found unreadable
   // sectors or very slow blocks. Plan, a box to tick and the drive's name
   // to type before anything is written; Rust plans again before writing.
@@ -27,14 +27,11 @@
   }
   onDestroy(poller(poll, () => !!job && !job.finished));
 
-  async function makePlan() {
+  const planLatest = latest();
+  function makePlan() {
     err = null;
     plan = null;
-    try {
-      plan = await remapApi.plan(disk, refreshSlow);
-    } catch (e) {
-      err = String(e);
-    }
+    planLatest(remapApi.plan(disk, refreshSlow), (p) => (plan = p), (e) => (err = String(e)));
   }
   function openPanel() {
     open = true;

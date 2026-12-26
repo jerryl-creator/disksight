@@ -39,43 +39,47 @@ class SpaceState {
   trashing = $state(false);
   cleanupOpen = $state(false);
   private seen = -1;
-  private timer: ReturnType<typeof setInterval> | null = null;
+  private follow = 0;
 
   async scan(path: string, forDrive: string | null = null) {
     this.error = null;
     this.input = path;
     this.scannedFor = forDrive;
     this.loads++; // An answer about the old scan no longer counts.
+    this.follow++;
     try {
       await spaceApi.start(path);
       this.path = [];
       this.selected = [];
       this.folder = null;
-      this.poll();
     } catch (e) {
       this.error = String(e);
     }
+    this.poll();
   }
 
-  /** Follows the scan until it ends, then loads what changed. */
-  poll() {
-    if (this.timer) return;
-    const tick = async () => {
-      const s = await spaceApi.status();
-      this.status = s;
-      if (s.generation !== this.seen && !s.running) {
-        this.seen = s.generation;
+  /** Follows the scan until it ends, then loads what changed. Only the
+   *  newest call goes on: an older one, still loading the last scan's
+   *  result, must not stop it. */
+  async poll() {
+    const n = ++this.follow;
+    for (;;) {
+      const s = await spaceApi.status().catch(() => null);
+      if (n !== this.follow) return;
+      if (s) this.status = s;
+      if (s && !s.running) {
+        if (s.generation === this.seen) return;
         await this.load();
-        this.suggestions = s.has_tree ? await spaceApi.cleanup() : [];
+        const found = s.has_tree ? await spaceApi.cleanup().catch(() => []) : [];
+        if (n !== this.follow) return;
+        this.suggestions = found;
+        this.seen = s.generation;
         this.demo();
+        return;
       }
-      if (!s.running && this.timer) {
-        clearInterval(this.timer);
-        this.timer = null;
-      }
-    };
-    this.timer = setInterval(tick, 300);
-    tick();
+      await new Promise((r) => setTimeout(r, 300));
+      if (n !== this.follow) return;
+    }
   }
 
   /** Debug builds (DISKSIGHT_DEMO), for screenshots: open a view or dialog. */

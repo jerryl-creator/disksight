@@ -14,6 +14,14 @@
   let error = $state<string | null>(null);
   recApi.reportInfo().then(([p, e]) => ((path = p), (extras = e)));
 
+  // A report made earlier, or still being made.
+  recApi.reportStatus().then((s) => {
+    if (!s) return;
+    running = s.running;
+    saved = s.path;
+    error = s.error;
+  });
+
   async function create() {
     error = null;
     saved = null;

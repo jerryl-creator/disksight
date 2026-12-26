@@ -690,8 +690,8 @@ body:has([data-dialog-content]) [data-sonner-toaster] [data-button] {
   font-weight: 700;
   background: var(--track);
 }
-.on .n,
-.done .stepper .n {
+.stepper .on .n,
+.stepper .done .n {
   background: var(--accent);
   color: var(--on-accent);
 }

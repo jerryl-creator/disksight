@@ -35,24 +35,29 @@
     }
   });
   const suggestLatest = latest();
+  // A plan is for the choices it was made with: changing one drops it, also
+  // while it is still being made.
+  const planLatest = latest();
+  function dropPlan() {
+    planLatest(Promise.resolve(null), () => {});
+    plan = null;
+  }
   $effect(() => {
     void src;
-    plan = null;
+    dropPlan();
     if (src) suggestLatest(recApi.imgSuggest(src), (s) => (noOther = s == null));
   });
 
   async function suggest() {
     const s = await recApi.imgSuggest(src);
     if (s) dest = s;
-    plan = null;
+    dropPlan();
   }
   async function preview() {
     error = null;
-    try {
-      plan = await recApi.imgPlan(src, dest, retries);
-    } catch (e) {
-      error = String(e);
-    }
+    const p = recApi.imgPlan(src, dest, retries || 0);
+    planLatest(p, (v) => (plan = v), (e) => (error = String(e)));
+    await p.catch(() => {});
   }
   async function start() {
     if (!plan) return;
@@ -84,11 +89,11 @@
     <select bind:value={src} disabled={running}>{#each sources as s}<option value={s.path}>{s.label}</option>{/each}</select>
     <span class="label-cell">{t('Save image as')}</span>
     <div class="row nowrap">
-      <input type="text" class="grow" bind:value={dest} disabled={running} oninput={() => (plan = null)} placeholder={t('on a different drive, e.g. E:\\rescue\\disk.img')} />
+      <input type="text" class="grow" bind:value={dest} disabled={running} oninput={dropPlan} placeholder={t('on a different drive, e.g. E:\\rescue\\disk.img')} />
       <button disabled={running} onclick={suggest}>{t('Suggest')}</button>
     </div>
     <span class="label-cell">{t('Retries for bad sectors')}</span>
-    <input type="number" min="0" max="5" bind:value={retries} disabled={running} oninput={() => (plan = null)} class="num" />
+    <input type="number" min="0" max="5" bind:value={retries} disabled={running} oninput={dropPlan} class="num" />
   </div>
   {#if !running}
     {#if plan}<PlanText text={plan.text} />{/if}

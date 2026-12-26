@@ -20,6 +20,11 @@
     [365, 'Older than a year'],
   ];
 
+  // Another tree (rescanned, items trashed) numbers its files afresh.
+  $effect(() => {
+    void space.status?.generation;
+    checked = [];
+  });
   const findLatest = latest();
   $effect(() => {
     const key = [text, cat, age, space.path.join('/'), space.status?.generation];

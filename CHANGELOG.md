@@ -14,6 +14,10 @@ follow [Semantic Versioning](https://semver.org/).
   until you close it or open the page.
 
 ### Changed
+- The interface uses the faster channel to the Rust side, which the app's
+  own security policy had blocked: large lists and pictures load sooner.
+- Dialogs no longer blur the window behind them, which was slow without a
+  graphics card.
 - **A new default look, Instrument**: neutral charcoal, square corners and
   fixed-width numbers, with colour kept for status and kinds of data. The
   11 earlier themes are still in Settings, and a theme you picked stays.
@@ -32,6 +36,16 @@ follow [Semantic Versioning](https://semver.org/).
   of a second dialog. A problem is still listed in the dialog.
 
 ### Fixed
+- Switching to another drive just after a scan ended could leave Space on
+  "Scanning…" for good.
+- A finished report's result was gone once the corner message had shown
+  it; the Report page now shows it when you come back.
+- Image disk could show a plan for the old file name when the name was
+  changed while the plan was being made. Clone and Repair ignore such late
+  answers too.
+- Tooltips in the folder map and storage map showed "\n" as text.
+- Finished steps in Clone and Recover files were not marked in colour.
+- "Read again" in Health history went back to the first value.
 - The folder map had dark text on dark tiles, worst for "Other".
 - Main buttons in dark themes had white text on a bright colour. Status
   colours in the light themes are darker, so they can be read.
