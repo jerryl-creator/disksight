@@ -9,6 +9,7 @@
   import { GREEN, RED, YELLOW, human } from '../../lib/format';
   import { t, tf } from '../../lib/i18n';
   import { app } from '../../lib/state.svelte';
+  import { shrink } from '../../lib/thumb';
   import type { Drive } from '../../lib/api';
   import Icon from '../../components/Icon.svelte';
   import Callout from '../../components/Callout.svelte';
@@ -188,14 +189,14 @@
       if (p.kind === 'picture') {
         const b = await filesApi.picture(r.i);
         if (n !== opens) return;
-        previewUrl = pictureUrl(b, preview.name);
+        previewUrl = URL.createObjectURL(pictureBlob(b, preview.name));
       }
     } catch (e) {
       if (n === opens) previewErr = String(e);
     }
   }
 
-  // Thumbnails for the grid, loaded as tiles come into view, a few at a time.
+  // Thumbnails for the grid, loaded for the tiles in view, a few at a time.
   let thumbs = $state<Record<number, string | null>>({});
   const queue: number[] = [];
   let inFlight = 0;
@@ -221,8 +222,9 @@
       inFlight++;
       filesApi
         .picture(i)
-        .then((b) => {
-          if (gen === lastGen) thumbs[i] = pictureUrl(b, rows.find((r) => r.i === i)?.name ?? '');
+        .then((b) => shrink(pictureBlob(b, rows.find((r) => r.i === i)?.name ?? '')))
+        .then((small) => {
+          if (gen === lastGen) thumbs[i] = small && URL.createObjectURL(small);
         })
         .catch(() => {
           if (gen === lastGen) thumbs[i] = null;
@@ -235,10 +237,8 @@
   }
   function lazy(node: HTMLElement, i: number) {
     const ob = new IntersectionObserver((es) => {
-      if (es.some((e) => e.isIntersecting)) {
-        want(i);
-        ob.disconnect();
-      }
+      if (es[es.length - 1].isIntersecting) want(i);
+      else if (queue.includes(i)) queue.splice(queue.indexOf(i), 1); // Scrolled past.
     });
     ob.observe(node);
     return { destroy: () => ob.disconnect() };
@@ -260,13 +260,13 @@
     poll();
   }
 
-  /** A blob URL for picture bytes; RAW files give their embedded JPEG. */
-  function pictureUrl(b: ArrayBuffer | number[], name: string): string {
+  /** The picture bytes with their type; RAW files give their embedded JPEG. */
+  function pictureBlob(b: ArrayBuffer | number[], name: string): Blob {
     const ext = name.split('.').pop()?.toLowerCase() ?? '';
     const types: Record<string, string> = { png: 'image/png', gif: 'image/gif', bmp: 'image/bmp', webp: 'image/webp' };
     // Raw responses arrive as an ArrayBuffer or, on some platforms, a number array.
     const bytes = b instanceof ArrayBuffer ? new Uint8Array(b) : Uint8Array.from(b);
-    return URL.createObjectURL(new Blob([bytes], { type: types[ext] ?? 'image/jpeg' }));
+    return new Blob([bytes], { type: types[ext] ?? 'image/jpeg' });
   }
 
   function date(unix: number): string {
@@ -435,7 +435,7 @@
             <button class="thumb" onclick={() => open(r)} title={r.name}>
               {#if r.picture}
                 <span class="lazy" use:lazy={r.i}>
-                  {#if thumbs[r.i]}<img src={thumbs[r.i]} alt={r.name} />{:else if thumbs[r.i] === null}<Icon name="IMAGE" size={34} color="var(--weak)" />{:else}<span class="spin"></span>{/if}
+                  {#if thumbs[r.i]}<img src={thumbs[r.i]} alt={r.name} />{:else if thumbs[r.i] === null}<Icon name="IMAGE" size={34} color="var(--weak)" />{/if}
                 </span>
               {:else}
                 <Icon name="FILE" size={34} color="var(--weak)" />

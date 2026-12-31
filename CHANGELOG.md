@@ -46,6 +46,10 @@ follow [Semantic Versioning](https://semver.org/).
   of a second dialog. A problem is still listed in the dialog.
 
 ### Fixed
+- Recover files: scrolling the picture grid stuttered, and could freeze for
+  seconds with large photos. Tiles now show small copies made in the
+  background, for the pictures in view first.
+- GIFs in the picture grid no longer play. Click one to see it move.
 - Files deleted from an NTFS drive on Linux were not listed. Linux removes
   their name, so they now show by number with the right file type, under
   "(unknown folder)".

@@ -76,6 +76,10 @@ Every page that reads something handles all four:
 Short (0.1 to 0.35 s) and only to show where something came from. All of
 it is off when the system asks for reduced motion.
 
+In a list or grid, no row or tile has a spinner of its own: a few hundred
+of them, even out of view, slow scrolling on Linux. A tile waits as an
+empty box. Pictures there are small and still.
+
 ## Writing to a drive
 
 - Show the plan first; nothing is written until it is confirmed, and the
