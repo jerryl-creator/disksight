@@ -104,7 +104,10 @@ version and the downloads.
 - **Recover files** – NTFS, FAT12/16/32, exFAT (USB sticks, SD and
   camera cards) and ext2/3/4 (Linux drives, NAS disks, Raspberry Pi cards): lists every file the filesystem still describes, deleted
   or not, and rates each deleted one by checking its clusters against the
-  volume bitmap or FAT (good, partly or fully overwritten). On FAT a deleted
+  volume bitmap or FAT (good, partly or fully overwritten). When two deleted
+  files used the same space, only the one written last stays good; the
+  other is "possibly overwritten". NTFS files deleted on Linux have lost
+  their name and are listed by number. On FAT a deleted
   file is read as one piece from its first cluster (true for most files);
   the lost first letter comes back from the long name. On exFAT most
   deleted files are exact. ext4 wipes a deleted file's block list, so it

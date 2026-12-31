@@ -4597,3 +4597,12 @@
 
 = Could not save the setting: {}
 > 无法保存设置：{}
+
+= Possibly overwritten ({p}%)
+> 可能已被覆盖（{p}%）
+
+= Doubtful
+> 存疑
+
+= {unnamed} deleted file(s) have lost their name (Linux removes it from NTFS when it deletes a file). They are listed by number, under "(unknown folder)".
+> {unnamed} 个已删除文件失去了名称（Linux 从 NTFS 删除文件时会清除名称）。它们按编号列在“（未知文件夹）”下。

@@ -6,6 +6,14 @@ follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+- Files deleted from an NTFS drive on Linux were not listed. Linux removes
+  their name, so they now show by number with the right file type, under
+  "(unknown folder)".
+- A deleted file could be rated Good although another file, itself deleted
+  since, had been written over it. Such files are now Doubtful ("Possibly
+  overwritten") and can still be recovered.
+
 ## [0.13.0] - 2026-12-27
 
 ### Added

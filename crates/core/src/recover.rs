@@ -59,6 +59,9 @@ pub enum Condition {
     Good,
     /// Some clusters were reused; the percentage is overwritten.
     Partial(u8),
+    /// Free now, but a deleted file written later used some of the same
+    /// space; the percentage is shared with it.
+    Shared(u8),
     Overwritten,
     Empty,
     /// The cluster list is incomplete (heavily fragmented file).
@@ -71,6 +74,7 @@ impl Condition {
         match self {
             Condition::Good => crate::t!("Good").into(),
             Condition::Partial(p) => crate::tf!("Partly overwritten ({p}%)"),
+            Condition::Shared(p) => crate::tf!("Possibly overwritten ({p}%)"),
             Condition::Overwritten => crate::t!("Overwritten").into(),
             Condition::Empty => crate::t!("Empty").into(),
             Condition::Incomplete => crate::t!("Incomplete").into(),
@@ -78,14 +82,14 @@ impl Condition {
         }
     }
     pub fn recoverable(self) -> bool {
-        matches!(self, Condition::Good | Condition::Partial(_) | Condition::Empty)
+        matches!(self, Condition::Good | Condition::Partial(_) | Condition::Shared(_) | Condition::Empty)
     }
     /// 0 best … 4 worst, for sorting.
     pub fn rank(self) -> u8 {
         match self {
             Condition::Good => 0,
             Condition::Empty => 1,
-            Condition::Partial(_) => 2,
+            Condition::Partial(_) | Condition::Shared(_) => 2,
             Condition::Incomplete | Condition::Unsupported(_) => 3,
             Condition::Overwritten => 4,
         }
@@ -116,6 +120,9 @@ pub struct Item {
     pub modified: u32,
     pub deleted: bool,
     pub condition: Condition,
+    /// A moment when the file existed, as fine as the filesystem keeps it
+    /// (0 = unknown). Only compared within one listing: see [`rate_shared`].
+    alive: u64,
     data: Data,
 }
 
@@ -158,6 +165,7 @@ struct Rec {
     dos: bool,
     parent: u64,
     modified: u32,
+    alive: u64,
     data: Vec<DataAttr>,
 }
 
@@ -189,8 +197,11 @@ fn parse_record(rec: &mut [u8], recno: u64, sector: usize, recs: &mut Vec<Rec>) 
     for (ty, nonres, name_len, a) in attributes(rec) {
         match ty {
             0x10 if !nonres && base == 0 => {
-                if let Some(t) = resident_value(a).and_then(|v| u64_at(v, 0x08)) {
-                    r.modified = filetime(t);
+                if let Some(v) = resident_value(a) {
+                    r.modified = u64_at(v, 0x08).map_or(0, filetime);
+                    // When the record last changed: unlike the modified
+                    // time, a copied file does not bring it along.
+                    r.alive = u64_at(v, 0x10).filter(|&t| t != 0).or_else(|| u64_at(v, 0x08)).unwrap_or(0);
                 }
             }
             0x30 if !nonres => {
@@ -297,11 +308,64 @@ fn folder_of(recs: &[Rec], mut parent_ref: u64) -> String {
 /// Every file the volume still describes, deleted or not: NTFS, FAT12/16/32,
 /// exFAT or ext2/3/4, chosen from the boot sector or superblock.
 pub fn list(vol: &(impl Volume + ?Sized), progress: impl FnMut(u64, u64) -> bool) -> io::Result<Listing> {
-    match fsprobe::probe(vol, 0).map(|p| p.fs) {
+    let mut l = match fsprobe::probe(vol, 0).map(|p| p.fs) {
         Some(Fs::Fat12 | Fs::Fat16 | Fs::Fat32) => fat::list_fat(vol),
         Some(Fs::ExFat) => fat::list_exfat(vol),
         Some(Fs::Ext2 | Fs::Ext3 | Fs::Ext4) => ext::list_ext(vol, progress),
-        _ => list_ntfs(vol, progress),
+        _ => return list_ntfs(vol, progress),
+    }?;
+    rate_shared(&mut l);
+    Ok(l)
+}
+
+/// Finds deleted files that claim the same clusters. Those clusters may be
+/// free again, so the bitmap says nothing, but only the file written last
+/// can still have its data there. The others are no longer rated Good.
+///
+/// Two files can only have used a cluster one after the other, so any
+/// moment from each one's life puts them in order. With equal or unknown
+/// times none of them is trusted.
+fn rate_shared(l: &mut Listing) {
+    use std::collections::BTreeSet;
+    // (cluster, starts here, (alive, item, piece))
+    let mut edges: Vec<(u64, bool, (u64, usize, usize))> = Vec::new();
+    let mut claimed = vec![0u64; l.items.len()];
+    for (i, it) in l.items.iter().enumerate().filter(|(_, it)| it.deleted) {
+        let Data::Runs(runs) = &it.data else { continue };
+        let mut left = it.size.div_ceil(l.cluster.max(1));
+        for (k, r) in runs.iter().enumerate() {
+            let n = r.clusters.min(left);
+            left -= n;
+            if let Some(lcn) = r.lcn.filter(|_| n > 0) {
+                edges.push((lcn, true, (it.alive, i, k)));
+                edges.push((lcn.saturating_add(n), false, (it.alive, i, k)));
+                claimed[i] += n;
+            }
+        }
+    }
+    edges.sort_unstable();
+    // How much of each file no later (or equally old) file claims.
+    let mut own = vec![0u64; l.items.len()];
+    let mut here: BTreeSet<(u64, usize, usize)> = BTreeSet::new();
+    let mut at = 0;
+    for (pos, starts, who) in edges {
+        let mut last = here.iter().rev();
+        if let Some(&(t, i, _)) = last.next()
+            && last.find(|o| o.1 != i).is_none_or(|o| o.0 < t)
+        {
+            own[i] += pos - at;
+        }
+        at = pos;
+        if starts {
+            here.insert(who);
+        } else {
+            here.remove(&who);
+        }
+    }
+    for (i, it) in l.items.iter_mut().enumerate() {
+        if it.condition == Condition::Good && own[i] < claimed[i] {
+            it.condition = Condition::Shared((((claimed[i] - own[i]) * 100 / claimed[i]) as u8).max(1));
+        }
     }
 }
 
@@ -510,8 +574,13 @@ fn list_ntfs_timed(vol: &(impl Volume + ?Sized), mut progress: impl FnMut(u64, u
     if bitmap.is_none() {
         notes.push(crate::t!("The volume bitmap could not be read, so it is unknown whether deleted files were overwritten.").into());
     }
-    let note = (!notes.is_empty()).then(|| notes.join(" "));
-    let listing = build_items(&b, &recs, bitmap, note);
+    let mut listing = build_items(&b, &recs, bitmap, None);
+    let unnamed = name_unnamed(vol, &mut listing);
+    if unnamed > 0 {
+        notes.push(crate::tf!("{unnamed} deleted file(s) have lost their name (Linux removes it from NTFS when it deletes a file). They are listed by number, under \"(unknown folder)\"."));
+    }
+    listing.note = (!notes.is_empty()).then(|| notes.join(" "));
+    rate_shared(&mut listing);
     timing.build = t.elapsed();
     Ok((listing, timing))
 }
@@ -522,7 +591,9 @@ fn list_ntfs_timed(vol: &(impl Volume + ?Sized), mut progress: impl FnMut(u64, u
 /// record within seconds, faster than a full scan reaches it.
 pub fn list_records(vol: &(impl Volume + ?Sized), records: &[u64]) -> io::Result<Listing> {
     let (b, recs) = read_records(vol, records)?;
-    Ok(build_ntfs(vol, &b, &recs))
+    let mut l = build_ntfs(vol, &b, &recs);
+    name_unnamed(vol, &mut l);
+    Ok(l)
 }
 
 /// Boot geometry and the given MFT records (plus record 6, $Bitmap).
@@ -597,22 +668,53 @@ fn ntfs_bitmap(vol: &(impl Volume + ?Sized), b: &ntfs::Boot, recs: &[Rec]) -> Op
     })
 }
 
+/// Names the files that have none after their record number, with the
+/// extension their first bytes suggest. Returns how many there are.
+fn name_unnamed(vol: &(impl Volume + ?Sized), l: &mut Listing) -> usize {
+    /// Each needs a read of its own: on a hard disk this many take seconds.
+    const LOOK: usize = 5000;
+    let mut unnamed: Vec<(u64, usize)> = Vec::new();
+    for (i, it) in l.items.iter().enumerate().filter(|(_, it)| it.name.is_empty()) {
+        let at = match &it.data {
+            Data::Runs(r) => r.first().and_then(|r| r.lcn).unwrap_or(0),
+            _ => 0,
+        };
+        unnamed.push((at, i));
+    }
+    unnamed.sort_unstable(); // in disk order
+    for (n, &(_, i)) in unnamed.iter().enumerate() {
+        let look = n < LOOK && l.items[i].condition.recoverable();
+        let ext = if look { read_item(vol, l, i, 4096).map_or("", |(b, _)| ext::sniff(&b)) } else { "" };
+        l.items[i].name = format!("record-{}{ext}", l.items[i].record);
+    }
+    unnamed.len()
+}
+
 fn build_items(b: &ntfs::Boot, recs: &[Rec], bitmap: Option<Vec<u8>>, note: Option<String>) -> Listing {
     let mut items = Vec::new();
     // Folder paths by parent reference: worked out once per folder, and
     // one copy shared by all its files.
     let mut folders: std::collections::HashMap<u64, std::sync::Arc<str>> = std::collections::HashMap::new();
+    let unknown: std::sync::Arc<str> = crate::t!("(unknown folder)").into();
     for (recno, r) in recs.iter().enumerate() {
         let recno = recno as u64;
         if !r.used || r.is_dir || recno < 16 {
             continue;
         }
-        let Some(name) = &r.name else { continue };
+        // Linux removes the name when it deletes a file, but leaves its size
+        // and clusters: name_unnamed gives those a name.
+        let name = r.name.as_deref().unwrap_or("");
+        if name.is_empty() && r.in_use {
+            continue;
+        }
         let parent = r.parent & REF_MASK;
         if name.starts_with('$') && (parent == ROOT || parent == 11) {
             continue; // NTFS metadata files
         }
         let (size, data, unsupported) = assemble(r, b.cluster);
+        if name.is_empty() && (size == 0 || matches!(data, Data::Missing)) {
+            continue; // nothing left of it
+        }
         let condition = if let Some(u) = unsupported {
             Condition::Unsupported(u)
         } else if size == 0 {
@@ -648,12 +750,13 @@ fn build_items(b: &ntfs::Boot, recs: &[Rec], bitmap: Option<Vec<u8>>, note: Opti
         };
         items.push(Item {
             record: recno,
-            name: name.clone(),
-            folder: folders.entry(r.parent).or_insert_with(|| folder_of(recs, r.parent).into()).clone(),
+            name: name.to_string(),
+            folder: if name.is_empty() { unknown.clone() } else { folders.entry(r.parent).or_insert_with(|| folder_of(recs, r.parent).into()).clone() },
             size,
             modified: r.modified,
             deleted: !r.in_use,
             condition,
+            alive: r.alive,
             data,
         });
     }
@@ -808,7 +911,7 @@ pub fn recover(
             if item.modified != 0 {
                 let _ = f.set_modified(std::time::UNIX_EPOCH + std::time::Duration::from_secs(item.modified as u64));
             }
-            Ok(damaged || matches!(item.condition, Condition::Partial(_)))
+            Ok(damaged || matches!(item.condition, Condition::Partial(_) | Condition::Shared(_)))
         })();
         // Stopped or failed halfway (a full disk): half a file would look
         // like a recovered one.
@@ -1235,6 +1338,60 @@ mod tests {
         assert!(!l.items.iter().any(|i| i.name.starts_with('$')));
         assert_eq!(l.deleted, l.items.iter().filter(|i| i.deleted).count());
         assert!(l.note.is_none());
+    }
+
+    /// $STANDARD_INFORMATION with the time the record last changed.
+    fn changed(unix: u64) -> Vec<u8> {
+        let mut a = std_info(1_600_000_000);
+        put64(&mut a, 0x18 + 0x10, (unix + 11_644_473_600) * 10_000_000);
+        a
+    }
+
+    fn put_record(vol: &mut [u8], n: usize, r: &[u8]) {
+        let at = 4 * CLUSTER + n * RECORD;
+        vol[at..at + RECORD].copy_from_slice(r);
+    }
+
+    #[test]
+    fn lists_files_whose_name_linux_removed() {
+        let mut vol = volume();
+        put_record(&mut vol, 25, &record(0, 0, &[nonresident_data(0, 5000, &[(52, 2)])]));
+        vol[52 * CLUSTER..52 * CLUSTER + 4].copy_from_slice(b"\xFF\xD8\xFF\xE0");
+        put_record(&mut vol, 26, &record(0, 0, &[resident(0x80, b"a short note")]));
+        // Nothing to bring back: no data, or not deleted at all.
+        put_record(&mut vol, 27, &record(0, 0, &[std_info(1)]));
+        put_record(&mut vol, 28, &record(FILE, 0, &[resident(0x80, b"in use")]));
+        let l = list(vol.as_slice(), |_, _| true).unwrap();
+        let i = l.items.iter().position(|i| i.name == "record-25.jpg").expect("named by number and content");
+        assert_eq!((l.items[i].size, l.items[i].deleted, l.items[i].condition), (5000, true, Condition::Good));
+        assert_eq!(&*l.items[i].folder, "(unknown folder)");
+        assert_eq!(read_item(vol.as_slice(), &l, i, u64::MAX).unwrap().0, &vol[52 * CLUSTER..52 * CLUSTER + 5000]);
+        assert!(l.items.iter().any(|i| i.record == 26 && i.name.starts_with("record-26")));
+        assert!(!l.items.iter().any(|i| i.record == 27 || i.record == 28));
+        assert!(l.note.unwrap().starts_with("2 deleted file(s) have lost their name"));
+    }
+
+    #[test]
+    fn only_the_last_file_in_a_place_is_rated_good() {
+        let mut vol = volume();
+        let mut put = |n: usize, name: &str, t: u64, runs: &[(u64, u64)]| {
+            let size = runs.iter().map(|r| r.1).sum::<u64>() * CLUSTER as u64;
+            put_record(&mut vol, n, &record(0, 0, &[changed(t), file_name(5, name, 1), nonresident_data(0, size, runs)]));
+        };
+        // All of these clusters are free now.
+        put(25, "older.bin", 1_000, &[(50, 4)]);
+        put(26, "newer.bin", 2_000, &[(53, 2)]);
+        put(27, "same-a.bin", 3_000, &[(56, 1)]);
+        put(28, "same-b.bin", 3_000, &[(56, 1)]);
+        put(29, "beside.bin", 500, &[(57, 2)]);
+        let l = list(vol.as_slice(), |_, _| true).unwrap();
+        let get = |n: &str| l.items.iter().find(|i| i.name == n).unwrap().condition;
+        assert_eq!(get("older.bin"), Condition::Shared(25), "one of its four clusters was used again");
+        assert_eq!(get("newer.bin"), Condition::Good);
+        assert_eq!((get("same-a.bin"), get("same-b.bin")), (Condition::Shared(100), Condition::Shared(100)), "no telling which");
+        assert_eq!(get("beside.bin"), Condition::Good, "touching is not sharing");
+        assert!(get("older.bin").recoverable(), "it can still be picked");
+        assert_eq!(get("half.mp4"), Condition::Partial(50), "what the bitmap says stays");
     }
 
     #[test]

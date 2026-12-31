@@ -494,7 +494,7 @@ export interface FileRow {
   size: number;
   modified: number;
   deleted: boolean;
-  cond: 'good' | 'damaged' | 'empty' | 'overwritten' | 'incomplete' | 'unsupported' | 'erased';
+  cond: 'good' | 'damaged' | 'doubtful' | 'empty' | 'overwritten' | 'incomplete' | 'unsupported' | 'erased';
   cond_label: string;
   verdict: string | null;
   recoverable: boolean;

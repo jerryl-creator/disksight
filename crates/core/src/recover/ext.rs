@@ -297,6 +297,8 @@ struct Inode {
     mode: u16,
     size: u64,
     mtime: u32,
+    /// Last change of the inode, in nanoseconds.
+    ctime: u64,
     dtime: u32,
     links: u16,
     flags: u32,
@@ -312,6 +314,11 @@ impl Inode {
             mode: le16(b, 0),
             size: le32(b, 4) as u64 | (le32(b, 0x6C) as u64) << 32,
             mtime: le32(b, 0x10),
+            // The fraction is in the larger inodes of ext4 only.
+            ctime: {
+                let extra = b.len() >= 0x88 && le16(b, 0x80) >= 8;
+                le32(b, 0x0C) as u64 * 1_000_000_000 + if extra { (le32(b, 0x84) >> 2) as u64 } else { 0 }
+            },
             dtime: le32(b, 0x14),
             links: le16(b, 0x1A),
             flags: le32(b, 0x20),
@@ -737,7 +744,7 @@ fn folder_of(names: &Names, mut dir: u32, cache: &mut HashMap<u32, Arc<str>>) ->
 }
 
 /// A file extension from the first bytes, for files whose name is gone.
-fn sniff(b: &[u8]) -> &'static str {
+pub(super) fn sniff(b: &[u8]) -> &'static str {
     let at = |o: usize, s: &[u8]| b.get(o..o + s.len()) == Some(s);
     if at(0, b"\xFF\xD8\xFF") {
         ".jpg"
@@ -748,7 +755,17 @@ fn sniff(b: &[u8]) -> &'static str {
     } else if at(0, b"%PDF") {
         ".pdf"
     } else if at(0, b"PK\x03\x04") {
-        ".zip"
+        // Office files name their main folder near the start.
+        let has = |s: &[u8]| b.windows(s.len()).any(|w| w == s);
+        if has(b"word/") {
+            ".docx"
+        } else if has(b"xl/") {
+            ".xlsx"
+        } else if has(b"ppt/") {
+            ".pptx"
+        } else {
+            ".zip"
+        }
     } else if at(4, b"ftypheic") || at(4, b"ftypheix") || at(4, b"ftypmif1") {
         ".heic"
     } else if at(4, b"ftypqt") {
@@ -982,7 +999,7 @@ pub(super) fn list_ext(vol: &(impl Volume + ?Sized), mut progress: impl FnMut(u6
                 (name, unknown.clone())
             }
         };
-        items.push(Item { record: f.ino as u64, name, folder, size, modified: f.inode.mtime, deleted: f.deleted, condition, data });
+        items.push(Item { record: f.ino as u64, name, folder, size, modified: f.inode.mtime, deleted: f.deleted, condition, alive: f.inode.ctime, data });
     }
     if let Err(e) = &bitmap {
         notes.push(crate::tf!("The block bitmap could not be read ({e}), so it is unknown whether deleted files were overwritten."));

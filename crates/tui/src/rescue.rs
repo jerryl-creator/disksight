@@ -999,7 +999,7 @@ impl Rescue {
             let mark = if self.checked.contains(&i) { "[x]" } else if it.condition.recoverable() { "[ ]" } else { " - " };
             let col = match it.condition {
                 recover::Condition::Good => Color::Green,
-                recover::Condition::Partial(_) | recover::Condition::Empty => Color::Yellow,
+                recover::Condition::Partial(_) | recover::Condition::Shared(_) | recover::Condition::Empty => Color::Yellow,
                 _ => Color::Red,
             };
             let sel = k == self.rec_cursor;

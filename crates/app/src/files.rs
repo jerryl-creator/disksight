@@ -218,6 +218,7 @@ fn cond(it: &recover::Item, bad: bool) -> &'static str {
     match it.condition {
         Condition::Good => "good",
         Condition::Partial(_) => "damaged",
+        Condition::Shared(_) => "doubtful",
         Condition::Empty => "empty",
         Condition::Overwritten => "overwritten",
         Condition::Incomplete => "incomplete",

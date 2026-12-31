@@ -278,6 +278,7 @@
   const COND: Record<FileRow['cond'], [string, string]> = {
     good: ['Good', GREEN],
     damaged: ['Damaged', YELLOW],
+    doubtful: ['Doubtful', YELLOW],
     empty: ['Empty', 'var(--weak)'],
     overwritten: ['Overwritten', RED],
     incomplete: ['Incomplete', YELLOW],

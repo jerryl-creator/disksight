@@ -4597,3 +4597,12 @@
 
 = Could not save the setting: {}
 > Tidak dapat menyimpan tetapan: {}
+
+= Possibly overwritten ({p}%)
+> Mungkin ditimpa ({p}%)
+
+= Doubtful
+> Meragukan
+
+= {unnamed} deleted file(s) have lost their name (Linux removes it from NTFS when it deletes a file). They are listed by number, under "(unknown folder)".
+> {unnamed} fail yang dipadam telah kehilangan namanya (Linux membuangnya daripada NTFS apabila memadam fail). Ia disenaraikan mengikut nombor, di bawah "(folder tidak diketahui)".

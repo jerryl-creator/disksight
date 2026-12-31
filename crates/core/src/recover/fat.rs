@@ -326,6 +326,8 @@ impl<V: Volume + ?Sized> Walk<'_, V> {
                 modified,
                 deleted,
                 condition: cond,
+                // Created (to 10 ms) or modified (to 2 s), the later one.
+                alive: (dos_time(u16_at(e, 16), u16_at(e, 14)) as u64 * 100 + e[13] as u64).max(modified as u64 * 100),
                 data,
             });
         }
@@ -590,6 +592,11 @@ fn exfat_dir(
             modified,
             deleted,
             condition: cond,
+            alive: {
+                let made = u32_at(e, 8);
+                let made = dos_time((made >> 16) as u16, made as u16) as u64 * 100 + e[20] as u64;
+                made.max(modified as u64 * 100 + e[21] as u64)
+            },
             data,
         });
     }

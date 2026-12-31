@@ -680,6 +680,7 @@ pub fn search_free(vol: &(impl Volume + ?Sized), total: u64, used: Option<&super
                                 modified: taken.unwrap_or(0).clamp(0, u32::MAX as i64) as u32,
                                 deleted: true,
                                 condition: Condition::Good,
+                                alive: 0,
                                 data: Data::Runs(vec![Run { lcn: Some(at / SECTOR), clusters: len.div_ceil(SECTOR) }]),
                             });
                             if kind.walked {
