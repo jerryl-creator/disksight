@@ -329,6 +329,9 @@ drive identify data, imaging maps, backups) and fails on any panic; set
 `DISKSIGHT_FUZZ_SEED=<n>` to try other inputs. CI runs everything on Linux
 and Windows; pushing a `v*` tag builds and publishes a release.
 
+How many deleted files really come back is measured separately, on images
+with a known answer: see [Recovery score](RECOVERY-SCORE.md).
+
 ## Layout
 
 ```
