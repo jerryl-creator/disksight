@@ -6,15 +6,7 @@ follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-### Fixed
-- Files deleted from an NTFS drive on Linux were not listed. Linux removes
-  their name, so they now show by number with the right file type, under
-  "(unknown folder)".
-- A deleted file could be rated Good although another file, itself deleted
-  since, had been written over it. Such files are now Doubtful ("Possibly
-  overwritten") and can still be recovered.
-
-## [0.13.0] - 2026-12-27
+## [0.13.0] - 2026-12-31
 
 ### Added
 - **Search with Ctrl+K**: type part of a name to go to a drive, a page or
@@ -54,6 +46,12 @@ follow [Semantic Versioning](https://semver.org/).
   of a second dialog. A problem is still listed in the dialog.
 
 ### Fixed
+- Files deleted from an NTFS drive on Linux were not listed. Linux removes
+  their name, so they now show by number with the right file type, under
+  "(unknown folder)".
+- A deleted file could be rated Good although another file, itself deleted
+  since, had been written over it. Such files are now Doubtful ("Possibly
+  overwritten") and can still be recovered.
 - In Space → Files, dates could be cut off.
 - The folder map had dark text on dark tiles, worst for "Other".
 - Main buttons in dark themes had white text on a bright colour. Status
