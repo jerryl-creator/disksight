@@ -30,6 +30,11 @@
     display: flex;
     flex-direction: column;
   }
+  .act {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
   strong {
     color: color-mix(in srgb, var(--c) 60%, var(--text));
   }

@@ -40,7 +40,8 @@ struct Inner {
     error: Option<String>,
     check: Option<Check>,
     checked: BTreeSet<usize>,
-    job: Option<(Arc<Task<Outcome>>, u64)>,
+    /// Copying: the task, the bytes in all, the files picked.
+    job: Option<(Arc<Task<Outcome>>, u64, Vec<usize>)>,
     result: Option<Result<Outcome, String>>,
 }
 
@@ -262,7 +263,7 @@ impl Files {
     }
 
     fn busy(g: &Inner) -> bool {
-        g.list.is_some() || g.job.as_ref().is_some_and(|(t, _)| !t.is_finished())
+        g.list.is_some() || g.job.as_ref().is_some_and(|(t, ..)| !t.is_finished())
     }
 
     /// Reads the file list of source `idx`, or with `deep` searches it by content.
@@ -322,7 +323,7 @@ impl Files {
         if let Some((_, t, _)) = &g.list {
             t.stop();
         }
-        if let Some((t, _)) = &g.job {
+        if let Some((t, ..)) = &g.job {
             t.stop();
         }
         if let Some(c) = &g.check {
@@ -355,13 +356,16 @@ impl Files {
                 Err(e) => g.error = Some(e),
             }
         }
-        if let Some((t, _)) = &g.job
+        if let Some((t, _, picks)) = &g.job
             && let Some(r) = t.take()
         {
-            g.job = None;
-            if r.is_ok() {
-                g.checked.clear();
+            // Other ticks stay, and all of them when stopped halfway.
+            if r.is_ok() && !t.cancelled() {
+                for i in picks {
+                    g.checked.remove(i);
+                }
             }
+            g.job = None;
             g.result = Some(r);
         }
     }
@@ -399,7 +403,7 @@ impl Files {
             }),
             selected: g.checked.len(),
             selected_bytes,
-            copying: g.job.as_ref().map(|(t, bytes)| Copying { line: tf!("Copying… {} of {}", human(t.done.load(Relaxed)), human(*bytes)), fraction: t.fraction() as f64 }),
+            copying: g.job.as_ref().map(|(t, bytes, _)| Copying { line: tf!("Copying… {} of {}", human(t.done.load(Relaxed)), human(*bytes)), fraction: t.fraction() as f64 }),
             result: g.result.as_ref().map(|r| match r {
                 Ok(o) => {
                     let mut body = tf!("{} in all.", human(o.bytes));
@@ -421,7 +425,7 @@ impl Files {
         }
     }
 
-    /// Indices of the files `q` shows, in its order, plus the kind counts.
+    /// Indices of the files `q` shows, in list order, plus the kind counts.
     fn filtered(g: &Inner, q: &Query) -> (Vec<usize>, [usize; Category::COUNT], usize) {
         let mut counts = [0usize; Category::COUNT];
         let mut damaged = 0;
@@ -444,27 +448,40 @@ impl Files {
                 v.push(i);
             }
         }
-        match q.sort.as_str() {
-            "size" => v.sort_by_key(|&i| l.items[i].size),
-            "date" => v.sort_by_key(|&i| l.items[i].modified),
-            "name" => v.sort_by_cached_key(|&i| l.items[i].name.to_lowercase()),
-            _ => v.sort_by_key(|&i| (l.items[i].condition.rank(), std::cmp::Reverse(l.items[i].size))),
-        }
-        if q.desc {
-            v.reverse();
-        }
         (v, counts, damaged)
+    }
+
+    /// The first `n` of `v` in the order `q` asks for.
+    fn first(items: &[recover::Item], v: Vec<usize>, q: &Query, n: usize) -> Vec<usize> {
+        fn pick<K: Ord>(v: Vec<usize>, n: usize, desc: bool, key: impl Fn(usize) -> K) -> Vec<usize> {
+            // The index keeps equal ones in list order.
+            let mut v: Vec<(K, usize)> = v.into_iter().map(|i| (key(i), i)).collect();
+            let order = |a: &(K, usize), b: &(K, usize)| if desc { b.cmp(a) } else { a.cmp(b) };
+            // Sorting a million files to show 300 is most of the wait.
+            if n < v.len() {
+                v.select_nth_unstable_by(n, order);
+                v.truncate(n);
+            }
+            v.sort_unstable_by(order);
+            v.into_iter().map(|(_, i)| i).collect()
+        }
+        match q.sort.as_str() {
+            "size" => pick(v, n, q.desc, |i| items[i].size),
+            "date" => pick(v, n, q.desc, |i| items[i].modified),
+            "name" => pick(v, n, q.desc, |i| items[i].name.to_lowercase()),
+            _ => pick(v, n, q.desc, |i| (items[i].condition.rank(), std::cmp::Reverse(items[i].size))),
+        }
     }
 
     pub fn view(&self, q: &Query) -> Page {
         let g = self.inner.lock().unwrap_or_else(PoisonError::into_inner);
         let (v, counts, damaged) = Self::filtered(&g, q);
         let Some((_, l)) = &g.listing else { return Page { shown: 0, rows: Vec::new(), kinds: Vec::new(), damaged: 0 } };
-        let rows = v
-            .iter()
+        let shown = v.len();
+        let rows = Self::first(&l.items, v, q, q.offset.saturating_add(q.limit))
+            .into_iter()
             .skip(q.offset)
-            .take(q.limit.min(2000))
-            .map(|&i| {
+            .map(|i| {
                 let it = &l.items[i];
                 let verdict = g.check.as_ref().and_then(|c| c.verdicts.lock().unwrap_or_else(PoisonError::into_inner).get(i).copied().flatten());
                 let bad = verdict.and_then(Verdict::good) == Some(false);
@@ -485,7 +502,7 @@ impl Files {
             })
             .collect();
         Page {
-            shown: v.len(),
+            shown,
             rows,
             kinds: Category::ALL.iter().filter(|c| counts[c.index()] > 0).map(|c| (c.index(), c.label(), counts[c.index()])).collect(),
             damaged,
@@ -613,6 +630,7 @@ impl Files {
         }
         let bytes: u64 = picks.iter().map(|&i| l.items[i].size).sum();
         let dest = PathBuf::from(dest.trim());
+        let picked = picks.clone();
         let task = Task::spawn(move |t| {
             t.total.store(bytes, Relaxed);
             recover::with_volume(&src, |vol| {
@@ -626,7 +644,7 @@ impl Files {
         let (a, b) = (task.clone(), task.clone());
         let h = jobs.add("LIFEBUOY", i18n::tr("Recovering files"), "recover/files", Some(Box::new(move || Some(a.fraction() as f64))));
         end_when(h, move || b.is_finished());
-        g.job = Some((task, bytes));
+        g.job = Some((task, bytes, picked));
         g.result = None;
         Ok(())
     }
@@ -716,5 +734,110 @@ mod unit {
         assert_eq!(std::fs::read(&img).unwrap(), before, "the image was only read");
         std::fs::remove_dir_all(&out).unwrap();
         std::fs::remove_file(&img).unwrap();
+    }
+
+    /// `f` with the list of an image that had `names` on it, all deleted;
+    /// None without mkfs.fat and mtools.
+    fn listed(tag: &str, names: &[&str]) -> Option<(Files, Jobs, PathBuf)> {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target").join(format!("files-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let img = dir.join("card.img").display().to_string();
+        std::fs::File::create(&img).unwrap().set_len(64 << 20).unwrap();
+        let run = |cmd: &str, args: &[&str]| std::process::Command::new(cmd).args(args).output().is_ok_and(|o| o.status.success());
+        let mut ok = run("mkfs.fat", &["-F", "32", &img]);
+        for n in names {
+            let file = dir.join(n).display().to_string();
+            std::fs::write(&file, n.repeat(3000)).unwrap();
+            ok = ok && run("mcopy", &["-i", &img, &file, "::/"]);
+        }
+        ok = ok && names.iter().all(|n| run("mdel", &["-i", &img, &format!("::/{n}")]));
+        if !ok {
+            eprintln!("mkfs.fat or mtools missing: skipped");
+            let _ = std::fs::remove_dir_all(&dir);
+            return None;
+        }
+        let (f, jobs) = (Files::default(), Jobs::default());
+        f.start(&jobs, f.add_image(&img).unwrap(), false, false).unwrap();
+        while !f.status(&jobs).has_listing {
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        Some((f, jobs, dir))
+    }
+
+    fn query(sort: &str, desc: bool, limit: usize) -> Query {
+        Query { filter: String::new(), all: true, hide_bad: false, kind: None, sort: sort.into(), desc, offset: 0, limit }
+    }
+
+    /// Saving one file from its preview leaves the ticked ones ticked;
+    /// stopping a copy does too; saving the ticked ones unticks them.
+    #[test]
+    fn saving_one_file_keeps_the_other_ticks() {
+        let Some((f, jobs, dir)) = listed("ticks", &["first.txt", "second.txt", "third.txt"]) else { return };
+        let ids: Vec<usize> = f.view(&query("best", false, 100)).rows.iter().map(|r| r.i).collect();
+        let save = |only, stop: bool| {
+            f.recover(&jobs, &dir.join("out").display().to_string(), only).unwrap();
+            if stop {
+                f.stop();
+            }
+            while f.status(&jobs).result.is_none() {
+                std::thread::sleep(std::time::Duration::from_millis(20));
+            }
+            let mut on: Vec<usize> = f.view(&query("best", false, 100)).rows.iter().filter(|r| r.checked).map(|r| r.i).collect();
+            on.sort();
+            on
+        };
+        f.tick(ids[0], true);
+        f.tick(ids[1], true);
+        let mut two = vec![ids[0], ids[1]];
+        two.sort();
+        assert_eq!(save(Some(ids[2]), false), two);
+        assert_eq!(save(None, true), two);
+        std::fs::remove_dir_all(dir.join("out")).unwrap();
+        assert_eq!(save(None, false), Vec::<usize>::new());
+        assert_eq!(std::fs::read_dir(dir.join("out")).unwrap().count(), 2);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// A page is the start of the whole sorted list, however far it goes.
+    #[test]
+    fn a_page_is_the_start_of_the_sorted_list() {
+        let Some((f, _jobs, dir)) = listed("order", &["one.txt"]) else { return };
+        {
+            let mut g = f.inner.lock().unwrap();
+            let (src, l) = g.listing.clone().unwrap();
+            let items = (0..5000usize)
+                .map(|n| {
+                    let mut it = l.items[0].clone();
+                    it.name = format!("{}{}.txt", if n % 2 == 0 { "A" } else { "a" }, n * 7 % 900);
+                    it.size = (n * 31 % 700) as u64;
+                    it.modified = (n * 17 % 800) as u32;
+                    it.condition = if n % 3 == 0 { Condition::Partial(9) } else { Condition::Good };
+                    it
+                })
+                .collect();
+            g.listing = Some((src, Arc::new(Listing { items, ..Default::default() })));
+        }
+        for sort in ["best", "size", "date", "name"] {
+            for desc in [false, true] {
+                let all = f.view(&query(sort, desc, 5000)).rows;
+                assert_eq!(all.len(), 5000, "{sort}: every row can be shown");
+                for w in all.windows(2) {
+                    let (a, b) = if desc { (&w[1], &w[0]) } else { (&w[0], &w[1]) };
+                    let right = match sort {
+                        "size" => (a.size, a.i) < (b.size, b.i),
+                        "date" => (a.modified, a.i) < (b.modified, b.i),
+                        "name" => (a.name.to_lowercase(), a.i) < (b.name.to_lowercase(), b.i),
+                        _ => (a.cond != "good", b.size, a.i) < (b.cond != "good", a.size, b.i),
+                    };
+                    assert!(right, "{sort} desc={desc}: {} then {}", w[0].name, w[1].name);
+                }
+                for n in [1, 300, 2300] {
+                    let page: Vec<usize> = f.view(&query(sort, desc, n)).rows.iter().map(|r| r.i).collect();
+                    assert_eq!(page, all[..n].iter().map(|r| r.i).collect::<Vec<_>>(), "{sort} desc={desc} {n}");
+                }
+            }
+        }
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

@@ -77,16 +77,23 @@
   let lastGen = -1;
   let lastCheck = -1;
   let polls = 0;
+  /** A copy or content check ran at the last look: its end changes rows. */
+  let working = false;
   async function poll() {
     const n = ++polls;
     const s = await filesApi.status();
     if (n !== polls) return; // A newer look is on its way.
     st = changed(st, s);
+    const works = !!s.copying || !!s.check?.running;
+    const ended = working && !works;
+    working = works;
     if (s.generation !== lastGen) {
       if (lastGen >= 0) forgetPictures();
       lastGen = s.generation;
       q.offset = 0;
       q.kind = null;
+      reload();
+    } else if (ended) {
       reload();
     } else if (s.check && q.hide_bad && Math.floor(s.check.done / 500) !== lastCheck) {
       lastCheck = Math.floor(s.check.done / 500);
@@ -253,6 +260,7 @@
     err = null;
     try {
       await filesApi.recover(dest, only);
+      working = true; // Even if it is done before the next look.
       if (only != null) preview = null;
     } catch (e) {
       err = String(e);
@@ -421,10 +429,10 @@
 
     <div class="heads" class:gridheads={grid}>
       {#if grid}<span class="weak small">{t('Sort by')}</span>{/if}
-      <button class="head lead" class:on={q.sort === 'best'} onclick={() => sortBy('best', false)}>{t('Best')}{#if q.sort === 'best'} {q.desc ? '▼' : '▲'}{/if}</button>
-      <button class="head size" class:on={q.sort === 'size'} onclick={() => sortBy('size', true)}>{t('Size')}{#if q.sort === 'size'} {q.desc ? '▼' : '▲'}{/if}</button>
-      <button class="head date" class:on={q.sort === 'date'} onclick={() => sortBy('date', true)}>{grid ? t('Date') : t('Modified')}{#if q.sort === 'date'} {q.desc ? '▼' : '▲'}{/if}</button>
-      <button class="head" class:on={q.sort === 'name'} onclick={() => sortBy('name', false)}>{t('Name')}{#if q.sort === 'name'} {q.desc ? '▼' : '▲'}{/if}</button>
+      <button class="head lead" class:on={q.sort === 'best'} onclick={() => sortBy('best', false)}>{t('Best')}{#if q.sort === 'best'}{' '}{q.desc ? '▼' : '▲'}{/if}</button>
+      <button class="head size" class:on={q.sort === 'size'} onclick={() => sortBy('size', true)}>{t('Size')}{#if q.sort === 'size'}{' '}{q.desc ? '▼' : '▲'}{/if}</button>
+      <button class="head date" class:on={q.sort === 'date'} onclick={() => sortBy('date', true)}>{grid ? t('Date') : t('Modified')}{#if q.sort === 'date'}{' '}{q.desc ? '▼' : '▲'}{/if}</button>
+      <button class="head" class:on={q.sort === 'name'} onclick={() => sortBy('name', false)}>{t('Name')}{#if q.sort === 'name'}{' '}{q.desc ? '▼' : '▲'}{/if}</button>
     </div>
 
     {#if grid}
@@ -503,12 +511,13 @@
   {/if}
 
   <div class="actionbar card">
-    {#if st.result && !st.selected && !st.copying}
+    {#if st.result && !st.copying && (!st.selected || st.result.dest)}
       <Callout color={st.result.ok ? GREEN : YELLOW} icon={st.result.ok ? 'CHECK_CIRCLE' : 'WARNING'} title={st.result.title} body={st.result.body}>
-        <button onclick={() => filesApi.clearResult()}>{t('Recover more')}</button>
+        <button onclick={() => filesApi.clearResult()}>{st.selected ? t('Got it') : t('Recover more')}</button>
         {#if st.result.dest}<button onclick={() => recApi.revealFile(st!.result!.dest!).catch(failed(t('Could not open the file manager')))}><Icon name="FOLDER_OPEN" /> {t('Open folder')}</button>{/if}
       </Callout>
-    {:else}
+    {/if}
+    {#if !st.result || st.selected || st.copying}
       <div class="row">
         <strong class:weak={!st.selected}>{tf('{} selected', st.selected)}</strong>
         <span class="weak">· {human(st.selected_bytes)}</span>

@@ -46,6 +46,15 @@ follow [Semantic Versioning](https://semver.org/).
   of a second dialog. A problem is still listed in the dialog.
 
 ### Fixed
+- Recover files: on a slow drive, files found erased or overwritten in the
+  last moments of the content check stayed marked Good, and Hide
+  unrecoverable still showed them.
+- Recover files: saving one file from its preview, or stopping a copy, no
+  longer drops the files you ticked. After a save, the ticks shown are
+  again the files that are selected.
+- Recover files: "Show more" stopped working after 2,000 files.
+- Recover files: a list of a million files is sorted about three times
+  faster.
 - Recover files: scrolling the picture grid stuttered, and could freeze for
   seconds with large photos. Tiles now show small copies made in the
   background, for the pictures in view first.
